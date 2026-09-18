@@ -9,7 +9,7 @@ from telemetry.tracks.schema import TrackDefinition
 logger = logging.getLogger(__name__)
 
 # Path to data/tracks relative to project root
-TRACKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "tracks"
+TRACKS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data" / "tracks"
 
 
 def _normalize_name(name: str) -> str:
