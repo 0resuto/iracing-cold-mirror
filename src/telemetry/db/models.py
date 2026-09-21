@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
@@ -30,13 +30,13 @@ class Session(Base):
     track_id = Column(Integer, nullable=True, index=True)
     track_length = Column(Float, nullable=True)
     car_name = Column(String, nullable=True)
-    start_time = Column(DateTime, nullable=True, default=lambda: datetime.now(timezone.utc))
+    start_time = Column(DateTime, nullable=True, default=lambda: datetime.now(UTC))
     duration_seconds = Column(Float, nullable=True, default=0.0)
     redline_rpm = Column(Integer, nullable=True, default=8500)
     laps = relationship(
         "Lap", back_populates="session", cascade="all, delete-orphan", passive_deletes=True
     )
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
 
 class Lap(Base):

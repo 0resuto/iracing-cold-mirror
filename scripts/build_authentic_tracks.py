@@ -109,7 +109,7 @@ OSM_TRACK_BOUNDS = {
 updated_count = 0
 for json_file in sorted(TRACKS_DIR.glob("*.json")):
     track_slug = json_file.stem
-    with open(json_file, "r", encoding="utf-8") as f:
+    with open(json_file, encoding="utf-8") as f:
         track = json.load(f)
 
     centerline = track.get("centerline", [])

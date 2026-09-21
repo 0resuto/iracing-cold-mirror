@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any
 
 # Standard iRacing session flag bitmasks
 FLAG_CHECKERED = 0x0001
@@ -20,7 +20,7 @@ class IncidentManager:
 
     def __init__(self):
         self.is_safety_car_active: bool = False
-        self.incident_sector: Optional[int] = None
+        self.incident_sector: int | None = None
         self.incident_timer: float = 0.0
 
     def trigger_incident(self, sector: int = 2, duration_s: float = 25.0) -> None:
@@ -33,7 +33,7 @@ class IncidentManager:
         self.incident_sector = None
         self.incident_timer = 0.0
 
-    def toggle_safety_car(self, active: Optional[bool] = None) -> bool:
+    def toggle_safety_car(self, active: bool | None = None) -> bool:
         """Deploys or recalls the Safety Car."""
         if active is None:
             self.is_safety_car_active = not self.is_safety_car_active
@@ -57,7 +57,7 @@ class IncidentManager:
             flags = FLAG_YELLOW
         return flags
 
-    def get_global_flags(self) -> Dict[str, Any]:
+    def get_global_flags(self) -> dict[str, Any]:
         """Returns flag dictionary used by VehicleAgents during physics steps."""
         return {
             "is_safety_car_active": self.is_safety_car_active,

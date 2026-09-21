@@ -93,22 +93,22 @@ def analyze_lap(
     corners_data = extract_lap_corners(
         cur_telemetry=cur_telemetry,
         ref_telemetry=ref_telemetry,
-        track_name=track_name,
-        track_length=track_length,
+        track_name=str(track_name) if track_name else None,
+        track_length=float(track_length) if track_length else None,
     )
 
     # Generate AI insights
     try:
         analysis_result = generate_coach_insights(
-            track_name=track_name,
-            car_name=car_name,
-            lap_time=cur_lap.lap_time,
-            ref_lap_time=ref_lap.lap_time,
+            track_name=str(track_name),
+            car_name=str(car_name),
+            lap_time=float(cur_lap.lap_time),
+            ref_lap_time=float(ref_lap.lap_time),
             corners_data=corners_data,
         )
     except Exception as e:
         logger.error(f"Failed to generate AI insights: {e}", exc_info=True)
-        raise HTTPException(status_code=502, detail=f"AI Engine error: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"AI Engine error: {str(e)}") from e
 
     # Cache response in Redis for 1 day (86400 seconds)
     redis_sync.setex(cache_key, 86400, json.dumps(analysis_result))

@@ -1,10 +1,10 @@
-from typing import Any, Dict, List
+from typing import Any
 
 from telemetry.simulator.config import ClassConfig, DriverConfig
 from telemetry.simulator.track import TrackModel
 from telemetry.simulator.vehicle.agent import VehicleAgent
 
-DEFAULT_CLASSES: Dict[str, ClassConfig] = {
+DEFAULT_CLASSES: dict[str, ClassConfig] = {
     "GTP": ClassConfig(
         class_id=1,
         class_name="GTP",
@@ -47,7 +47,7 @@ DEFAULT_CLASSES: Dict[str, ClassConfig] = {
     ),
 }
 
-DEFAULT_DRIVERS: List[DriverConfig] = [
+DEFAULT_DRIVERS: list[DriverConfig] = [
     # GTP Class
     DriverConfig(
         1,
@@ -304,14 +304,14 @@ class MultiClassFleet:
     def __init__(
         self,
         track_model: TrackModel,
-        drivers: List[DriverConfig] = DEFAULT_DRIVERS,
-        classes: Dict[str, ClassConfig] = DEFAULT_CLASSES,
+        drivers: list[DriverConfig] = DEFAULT_DRIVERS,
+        classes: dict[str, ClassConfig] = DEFAULT_CLASSES,
     ):
         self.track_model = track_model
         self.classes = classes
         self.drivers = drivers
 
-        self.agents: List[VehicleAgent] = []
+        self.agents: list[VehicleAgent] = []
         for d in drivers:
             cls_cfg = classes.get(
                 d.car_class_short_name, classes.get("GT3", DEFAULT_CLASSES["GT3"])
@@ -324,7 +324,7 @@ class MultiClassFleet:
         self,
         dt: float,
         session_time: float,
-        global_flags: Dict[str, Any],
+        global_flags: dict[str, Any],
         grip_factor: float = 1.0,
     ) -> None:
         """Updates physics for all vehicle agents."""
@@ -344,7 +344,7 @@ class MultiClassFleet:
                 leader = agent
         return leader
 
-    def get_session_drivers(self) -> List[Dict[str, Any]]:
+    def get_session_drivers(self) -> list[dict[str, Any]]:
         """Returns session drivers metadata matching iRacing schema."""
         drivers_list = []
         for agent in self.agents:
@@ -368,7 +368,7 @@ class MultiClassFleet:
             )
         return drivers_list
 
-    def get_grid_telemetry(self) -> Dict[str, Any]:
+    def get_grid_telemetry(self) -> dict[str, Any]:
         """Calculates Standings, Class Positions, F2Time Relative, and Spotter."""
         # 1. Sort all cars by total race progress (Overall Standings)
         sorted_agents = sorted(
@@ -379,8 +379,8 @@ class MultiClassFleet:
 
         # 2. Assign overall and class positions
         class_counters = {"GTP": 1, "LMP2": 1, "GT3": 1, "GT4": 1}
-        position_map: Dict[int, int] = {}
-        class_pos_map: Dict[int, int] = {}
+        position_map: dict[int, int] = {}
+        class_pos_map: dict[int, int] = {}
 
         for index, agent in enumerate(sorted_agents):
             position_map[agent.car_idx] = index + 1
@@ -402,7 +402,7 @@ class MultiClassFleet:
 
         has_left_spotter = False
         has_right_spotter = False
-        grid: Dict[str, Any] = {}
+        grid: dict[str, Any] = {}
 
         for agent in self.agents:
             frame = agent.get_telemetry_frame()

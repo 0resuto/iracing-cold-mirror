@@ -1,5 +1,3 @@
-from typing import List
-
 from fastapi import APIRouter, HTTPException
 
 from telemetry.tracks import get_track_definition, track_registry
@@ -8,8 +6,8 @@ from telemetry.tracks.schema import TrackDefinition, TrackSummaryResponse
 router = APIRouter(prefix="/tracks", tags=["Tracks"])
 
 
-@router.get("", response_model=List[TrackSummaryResponse], summary="List all available tracks")
-def list_tracks() -> List[TrackSummaryResponse]:
+@router.get("", response_model=list[TrackSummaryResponse], summary="List all available tracks")
+def list_tracks() -> list[TrackSummaryResponse]:
     all_tracks = track_registry.list_all()
     summaries = []
     for t in all_tracks:

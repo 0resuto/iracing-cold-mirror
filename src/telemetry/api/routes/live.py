@@ -19,7 +19,8 @@ async def websocket_telemetry(websocket: WebSocket):
     try:
         snapshot = await redis_client.get("telemetry:latest")
         if snapshot:
-            await websocket.send_text(snapshot)
+            text = snapshot.decode("utf-8") if isinstance(snapshot, bytes) else snapshot
+            await websocket.send_text(text)
     except Exception as e:
         logger.warning(f"Could not fetch initial snapshot: {e}")
 

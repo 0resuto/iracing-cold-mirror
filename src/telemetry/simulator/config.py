@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from typing import Dict, List
 
 
 @dataclass
@@ -45,9 +44,9 @@ class TrackConfig:
     short_name: str
     track_id: int
     length_m: float
-    sectors: List[SectorConfig]
+    sectors: list[SectorConfig]
     pit_lane: PitLaneConfig
-    waypoints: List[Waypoint]
+    waypoints: list[Waypoint]
 
 
 @dataclass
@@ -91,5 +90,5 @@ class SimulationScenarioConfig:
     duration_seconds: int = 1800
     total_laps: int = 15
     target_fps: int = 60
-    drivers: List[DriverConfig] = field(default_factory=list)
-    classes: Dict[str, ClassConfig] = field(default_factory=dict)
+    drivers: list[DriverConfig] = field(default_factory=list)
+    classes: dict[str, ClassConfig] = field(default_factory=dict)

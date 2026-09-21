@@ -1,4 +1,4 @@
-from typing import Any, Dict, List
+from typing import Any
 
 from telemetry.simulator.config import ClassConfig, DriverConfig
 from telemetry.simulator.track import TrackModel
@@ -43,7 +43,7 @@ class VehicleAgent:
         self.lap_start_time = 0.0
         self.best_lap_time = class_config.base_lap_time_s * (1.0 / max(0.8, driver.speed_variance))
         self.last_lap_time = self.best_lap_time + 0.4
-        self.lap_completion_times: List[Dict[str, Any]] = []
+        self.lap_completion_times: list[dict[str, Any]] = []
 
         # Pit stop state
         self.is_pitting = False
@@ -58,7 +58,7 @@ class VehicleAgent:
         self,
         dt: float,
         session_time: float,
-        global_flags: Dict[str, Any],
+        global_flags: dict[str, Any],
         grip_factor: float = 1.0,
     ) -> None:
         """Advances agent state by time delta dt."""
@@ -175,7 +175,7 @@ class VehicleAgent:
         fuel_used = self.fuel_burn_rate * speed_factor * dt
         self.fuel_level = max(0.0, self.fuel_level - fuel_used)
 
-    def get_fuel_telemetry(self) -> Dict[str, float]:
+    def get_fuel_telemetry(self) -> dict[str, float]:
         """Calculates fuel levels and hourly burn rate."""
         fuel_level_pct = max(0.0, min(1.0, self.fuel_level / max(1.0, self.max_fuel)))
         speed_factor = self.speed_kmh / 250.0
@@ -187,7 +187,7 @@ class VehicleAgent:
             "fuel_use_per_hour": float(round(fuel_use_per_hour, 2)),
         }
 
-    def get_telemetry_frame(self) -> Dict[str, Any]:
+    def get_telemetry_frame(self) -> dict[str, Any]:
         """Returns standard dictionary frame for this car."""
         return {
             "CarIdx": self.car_idx,

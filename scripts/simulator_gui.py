@@ -5,7 +5,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import ttk
-from typing import Any, Dict
+from typing import Any
 
 # Safeguard against None stdout/stderr when launched via pythonw.exe on Windows
 if sys.stdout is None:
@@ -42,7 +42,7 @@ class SimulatorControlGUI:
         self.scenario = SimulationScenarioConfig(target_fps=60)
         self.engine = SimulatorEngine(self.scenario)
         self.reader = SyntheticSimulatorReader(self.scenario, engine=self.engine, is_embedded=True)
-        self.status_data: Dict[str, Any] = {}
+        self.status_data: dict[str, Any] = {}
         self._is_initializing = True
 
         # 2. Setup UI styling & widgets
@@ -772,7 +772,7 @@ class SimulatorControlGUI:
         # Refresh UI at 20 Hz (50 ms)
         self.root.after(50, self._poll_status_loop)
 
-    def _update_ui_from_status(self, data: Dict[str, Any]) -> None:
+    def _update_ui_from_status(self, data: dict[str, Any]) -> None:
         self.status_data = data
 
         # 1. Clocks & Laps

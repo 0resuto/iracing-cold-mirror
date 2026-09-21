@@ -1,5 +1,3 @@
-from typing import List, Tuple
-
 from telemetry.simulator.config import (
     PitLaneConfig,
     SectorConfig,
@@ -141,7 +139,7 @@ class TrackModel:
     def __init__(self, config: TrackConfig = SPA_TRACK_CONFIG):
         self.config = config
         self.length_m = config.length_m
-        self.waypoints: List[Waypoint] = sorted(config.waypoints, key=lambda w: w.pct)
+        self.waypoints: list[Waypoint] = sorted(config.waypoints, key=lambda w: w.pct)
 
     def get_sector_id(self, lap_dist_pct: float) -> int:
         """Returns sector ID (1, 2, or 3) for a given track position percentage."""
@@ -151,7 +149,7 @@ class TrackModel:
                 return sector.id
         return 3
 
-    def get_sectors_list(self) -> List[dict]:
+    def get_sectors_list(self) -> list[dict]:
         """Returns list of sector dictionaries matching iRacing reader schema."""
         return [{"SectorNum": s.id - 1, "SectorStartPct": s.start_pct} for s in self.config.sectors]
 
@@ -176,7 +174,7 @@ class TrackModel:
         target_speed, _, _ = self.get_target_dynamics(lap_dist_pct)
         return target_speed * speed_modifier
 
-    def get_target_dynamics(self, lap_dist_pct: float) -> Tuple[float, float, float]:
+    def get_target_dynamics(self, lap_dist_pct: float) -> tuple[float, float, float]:
         """
         Interpolates target speed (km/h), brake input (0..1), and steering angle factor (-1..1).
         """

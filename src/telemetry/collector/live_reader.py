@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import math
 import time
@@ -262,7 +263,7 @@ class IRacingLiveReader:
         raw_arrays = {var: self._get_val(var, []) for var in grid_vars}
         surface_arr = raw_arrays["CarIdxTrackSurface"]
         active_cars = {}
-        if isinstance(surface_arr, (list, tuple)):
+        if isinstance(surface_arr, list | tuple):
             for i in range(len(surface_arr)):
                 if surface_arr[i] > -1:
                     car_data = {}
@@ -270,7 +271,7 @@ class IRacingLiveReader:
                         key = var.replace("CarIdx", "")
                         arr = raw_arrays[var]
                         car_data[key] = (
-                            arr[i] if isinstance(arr, (list, tuple)) and len(arr) > i else None
+                            arr[i] if isinstance(arr, list | tuple) and len(arr) > i else None
                         )
 
                     active_cars[str(i)] = car_data
@@ -297,9 +298,7 @@ class IRacingLiveReader:
                 return data
             except Exception as exc:
                 logger.warning("Failed to read iRacing telemetry: %s", exc)
-                try:
+                with contextlib.suppress(Exception):
                     self.ir.unfreeze_var_buffer_latest()
-                except Exception:
-                    pass
                 self.ir.shutdown()
                 time.sleep(self.reconnect_interval)

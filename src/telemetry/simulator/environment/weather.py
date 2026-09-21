@@ -1,5 +1,4 @@
 import math
-from typing import Dict, Optional
 
 
 class WeatherModel:
@@ -22,7 +21,7 @@ class WeatherModel:
         self.rain_intensity = 0.0  # 0.0 to 1.0
         self.track_wetness = 0.0  # 0.0 to 1.0
 
-    def toggle_rain(self, enabled: Optional[bool] = None) -> bool:
+    def toggle_rain(self, enabled: bool | None = None) -> bool:
         """Toggles rain on or off."""
         if enabled is None:
             enabled = self.rain_intensity < 0.1
@@ -40,9 +39,9 @@ class WeatherModel:
 
     def set_weather(
         self,
-        air_temp: Optional[float] = None,
-        track_temp: Optional[float] = None,
-        rain: Optional[float] = None,
+        air_temp: float | None = None,
+        track_temp: float | None = None,
+        rain: float | None = None,
     ) -> None:
         """Sets custom weather parameters."""
         if air_temp is not None:
@@ -72,7 +71,7 @@ class WeatherModel:
         """Calculates grip multiplier for vehicle dynamics (1.0 = full dry grip)."""
         return max(0.65, 1.0 - (0.35 * self.track_wetness))
 
-    def get_telemetry_frame(self) -> Dict[str, float]:
+    def get_telemetry_frame(self) -> dict[str, float]:
         """Returns environment telemetry dictionary."""
         return {
             "air_temp": float(round(self.air_temp, 1)),

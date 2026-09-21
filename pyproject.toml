@@ -28,7 +28,34 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "mypy>=1.10.0",
+    "types-PyYAML",
+    "types-tqdm",
+    "types-passlib",
 ]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "irsdk.*",
+    "pyirsdk.*",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "telemetry.physics.*",
+    "telemetry.services.delta.*",
+    "telemetry.services.analyzer.*",
+]
+disallow_untyped_defs = true
 
 [build-system]
 requires = ["hatchling"]
@@ -49,8 +76,8 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I"]
-ignore = ["E501"]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -172,7 +172,7 @@ def import_ibt_to_db(file_path: str, db_session_factory, progress_callback=None)
 
         player = _get_or_create_player(db, player_name)
         current_session = _create_session(
-            db, player.id, track_name, car_name, file_hash, redline_rpm, track_length
+            db, int(player.id), track_name, car_name, file_hash, redline_rpm, track_length
         )
         db.flush()
 
@@ -247,7 +247,7 @@ def import_ibt_to_db(file_path: str, db_session_factory, progress_callback=None)
             last_lap_dist_pct = lap_dist_pct
             lap_last_lap_time = lap_current_lap_time
 
-            batch.append(_build_telemetry(current_lap.id, lap_current_lap_time, data))
+            batch.append(_build_telemetry(int(current_lap.id), lap_current_lap_time, data))
 
             if len(batch) >= 10000:
                 db.add_all(batch)
@@ -257,14 +257,14 @@ def import_ibt_to_db(file_path: str, db_session_factory, progress_callback=None)
             data = reader.read()
 
         if current_lap and current_lap.lap_time == 0.0:
-            current_lap.lap_time = -1.0
+            current_lap.lap_time = -1.0  # type: ignore[assignment]
             db.flush()
 
         if len(batch) > 0:
             db.add_all(batch)
 
         if current_session:
-            current_session.duration_seconds = lap_last_lap_time
+            current_session.duration_seconds = lap_last_lap_time  # type: ignore[assignment]
 
         db.commit()
         logger.info("Import completed!")

@@ -1,5 +1,4 @@
 import math
-from typing import Dict
 
 from telemetry.simulator.track import TrackModel
 
@@ -26,7 +25,7 @@ class InputSynthesizer:
         player_lap_dist_pct: float,
         dt: float,
         grip_factor: float = 1.0,
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """
         Calculates driver controls and vehicle dynamics for a single simulation step.
         """

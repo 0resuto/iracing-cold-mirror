@@ -1,7 +1,7 @@
 import logging
 import sys
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 from telemetry.physics import calculate_wheel_physics
 from telemetry.simulator.config import SimulationScenarioConfig
@@ -33,7 +33,7 @@ class SimulatorEngine:
     weather dynamics, hazard state machines, and real-time state mutations.
     """
 
-    def __init__(self, scenario: Optional[SimulationScenarioConfig] = None):
+    def __init__(self, scenario: SimulationScenarioConfig | None = None):
         self.scenario = scenario or SimulationScenarioConfig()
         self.track_model = TrackModel(SPA_TRACK_CONFIG)
 
@@ -53,7 +53,7 @@ class SimulatorEngine:
         self.speed_multiplier = 1.0
         self.is_paused = False
         self.spotter_override = 0  # 0=Auto, 1=Clear, 2=Left, 3=Right, 4=3-Wide
-        self.latest_frame: Optional[Dict[str, Any]] = None
+        self.latest_frame: dict[str, Any] | None = None
 
         self.last_perf_counter = time.perf_counter()
 
@@ -72,10 +72,10 @@ class SimulatorEngine:
     def clear_incidents(self) -> None:
         self.incidents.clear_incident()
 
-    def toggle_safety_car(self, active: Optional[bool] = None) -> bool:
+    def toggle_safety_car(self, active: bool | None = None) -> bool:
         return self.incidents.toggle_safety_car(active)
 
-    def toggle_pause(self, paused: Optional[bool] = None) -> bool:
+    def toggle_pause(self, paused: bool | None = None) -> bool:
         self.is_paused = not self.is_paused if paused is None else paused
         return self.is_paused
 
@@ -84,10 +84,10 @@ class SimulatorEngine:
 
     def set_weather(
         self,
-        rain: Optional[float] = None,
-        track_temp: Optional[float] = None,
-        air_temp: Optional[float] = None,
-        wind_vel: Optional[float] = None,
+        rain: float | None = None,
+        track_temp: float | None = None,
+        air_temp: float | None = None,
+        wind_vel: float | None = None,
     ) -> None:
         self.weather.set_weather(air_temp=air_temp, track_temp=track_temp, rain=rain)
         if wind_vel is not None:
@@ -111,7 +111,7 @@ class SimulatorEngine:
                 agent.is_pitting = True
 
     def refuel(
-        self, car_idx: int = 9, refuel_full: bool = True, fuel_level: Optional[float] = None
+        self, car_idx: int = 9, refuel_full: bool = True, fuel_level: float | None = None
     ) -> None:
         for agent in self.fleet.agents:
             if agent.car_idx == car_idx:
@@ -123,7 +123,7 @@ class SimulatorEngine:
     def set_spotter_override(self, mode: int = 0) -> None:
         self.spotter_override = mode
 
-    def step(self, dt: Optional[float] = None) -> Dict[str, Any]:
+    def step(self, dt: float | None = None) -> dict[str, Any]:
         """
         Advances simulation physics by dt seconds (with adaptive clock compensation).
         Returns the synthesized telemetry data dictionary.
@@ -262,7 +262,7 @@ class SimulatorEngine:
         self.latest_frame = frame
         return frame
 
-    def get_status(self) -> Dict[str, Any]:
+    def get_status(self) -> dict[str, Any]:
         """Returns in-memory snapshot of simulation state for UI rendering."""
         player = self.fleet.get_player()
         fuel_telemetry = player.get_fuel_telemetry()

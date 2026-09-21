@@ -3,10 +3,9 @@ import sys
 import time
 
 import httpx
+from telemetry.config import settings
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
-
-from telemetry.config import settings
 
 
 class Colors:
@@ -131,7 +130,7 @@ class TelemetryFileHandler(FileSystemEventHandler):
                     pass
                 send_file_to_server(event.src_path)
                 print("Returning to watch mode...")
-            except IOError:
+            except OSError:
                 print(f"File {file_name} is locked. Sync failed.")
                 return
         return

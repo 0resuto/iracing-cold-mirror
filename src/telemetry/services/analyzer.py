@@ -112,7 +112,7 @@ def extract_lap_corners(
                 raw_segments.append((start_idx, end_idx))
 
     # Merge adjacent segments separated by less than 40 meters
-    merged_segments = []
+    merged_segments: list[tuple[int, int]] = []
     for seg in raw_segments:
         if not merged_segments:
             merged_segments.append(seg)
@@ -131,7 +131,7 @@ def extract_lap_corners(
         corner_dist = float(cur_pct[apex_idx])
 
         # Match in reference
-        ref_sub_idx = np.argmin(np.abs(ref_pct - corner_dist))
+        ref_sub_idx = int(np.argmin(np.abs(ref_pct - corner_dist)))
         ref_start = max(0, ref_sub_idx - 25)
         ref_end = min(len(ref_telemetry) - 1, ref_sub_idx + 25)
         ref_apex_idx = ref_start + int(np.argmin(ref_speed[ref_start:ref_end]))

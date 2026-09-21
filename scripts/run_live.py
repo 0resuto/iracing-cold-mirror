@@ -1,7 +1,6 @@
 import logging
 
 import colorlog
-
 from telemetry.collector.live_reader import IRacingLiveReader
 from telemetry.collector.service import run
 

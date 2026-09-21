@@ -1,5 +1,5 @@
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from telemetry.simulator.config import SimulationScenarioConfig
 from telemetry.simulator.engine import SimulatorEngine
@@ -13,8 +13,8 @@ class SyntheticSimulatorReader:
 
     def __init__(
         self,
-        scenario: Optional[SimulationScenarioConfig] = None,
-        engine: Optional[SimulatorEngine] = None,
+        scenario: SimulationScenarioConfig | None = None,
+        engine: SimulatorEngine | None = None,
         is_embedded: bool = False,
     ):
         self.scenario = scenario or SimulationScenarioConfig()
@@ -25,11 +25,11 @@ class SyntheticSimulatorReader:
         self._target_frame_time = 1.0 / self.scenario.target_fps
 
     @property
-    def sectors(self) -> List[Dict[str, Any]]:
+    def sectors(self) -> list[dict[str, Any]]:
         return self.engine.track_model.get_sectors_list()
 
     @property
-    def session_drivers(self) -> List[Dict[str, Any]]:
+    def session_drivers(self) -> list[dict[str, Any]]:
         return self.engine.fleet.get_session_drivers()
 
     @property
@@ -48,7 +48,7 @@ class SyntheticSimulatorReader:
     def car_name(self) -> str:
         return self.engine.fleet.get_player().driver.car_screen_name
 
-    def read(self) -> Optional[Dict[str, Any]]:
+    def read(self) -> dict[str, Any] | None:
         """
         Executes or fetches a single simulation frame and regulates frame pacing (60 FPS).
         Returns None when closed to signal service.run() to terminate cleanly.

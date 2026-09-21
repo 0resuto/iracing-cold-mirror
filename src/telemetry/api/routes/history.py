@@ -22,6 +22,7 @@ from telemetry.api.schemas import (
     DeltaPointResponse,
     IdealLapResponse,
     LapResponse,
+    LastUploadInfo,
     PlayerResponse,
     SystemInfoResponse,
     TelemetryResponse,
@@ -86,7 +87,7 @@ def get_lap_telemetry(lap_id: int, db: DBSession = Depends(get_db), max_points: 
         ORDER BY session_time ASC
     """)
 
-    return db.query(Telemetry).from_statement(stmt).params(lap_id=lap_id, step=step).all()
+    return db.query(Telemetry).from_statement(stmt).params(lap_id=lap_id, step=step).all()  # type: ignore[arg-type]
 
 
 @router.get(
@@ -211,7 +212,7 @@ def upload_file(
     file: UploadFile = File(...),
     background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
-    if not file.filename.endswith(".ibt"):
+    if not file.filename or not file.filename.endswith(".ibt"):
         raise HTTPException(status_code=400, detail="Only .ibt files are allowed")
     # Fast header check before data reading
     content_length = request.headers.get("content-length")
@@ -242,10 +243,10 @@ def upload_file(
         return {"status": "accepted", "task_id": task_id}
     except HTTPException:
         raise
-    except Exception:
+    except Exception as e:
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
-        raise HTTPException(status_code=500, detail="Upload failed mid-stream")
+        raise HTTPException(status_code=500, detail="Upload failed mid-stream") from e
 
 
 @router.get(
@@ -297,7 +298,7 @@ def get_system_info(db: DBSession = Depends(get_db)):
         total_players=total_players,
         total_sessions=total_sessions,
         total_laps=total_laps,
-        last_upload=last_upload,
+        last_upload=LastUploadInfo(**last_upload) if last_upload else None,
     )
 
 
