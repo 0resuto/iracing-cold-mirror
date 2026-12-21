@@ -21,7 +21,6 @@ dependencies = [
     "colorlog",
     "pyjwt",
     "bcrypt",
-    "passlib",
     "numpy>=2.5.2",
 ]
 
@@ -33,7 +32,6 @@ dev = [
     "mypy>=1.10.0",
     "types-PyYAML",
     "types-tqdm",
-    "types-passlib",
 ]
 
 [tool.mypy]
