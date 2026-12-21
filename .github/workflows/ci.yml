@@ -23,8 +23,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install ruff pytest
-        pip install .
+        pip install ".[dev]"
 
     - name: Check code formatting (Ruff)
       run: ruff format --check .
@@ -32,8 +31,11 @@ jobs:
     - name: Lint code (Ruff)
       run: ruff check .
 
+    - name: Type check (mypy)
+      run: mypy src
+
     - name: Run tests (Pytest)
-      run: pytest tests/
+      run: pytest tests/ --cov=telemetry --cov-report=term-missing
 
   frontend-ci:
     runs-on: ubuntu-latest
@@ -57,7 +59,21 @@ jobs:
       working-directory: ./frontend
       run: npm run lint
 
+    - name: Test frontend (Vitest)
+      working-directory: ./frontend
+      run: npm test
+
     - name: Build frontend
       working-directory: ./frontend
       run: npm run build
+
+  docker-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Build Docker image
+      run: docker build --file deploy/Dockerfile --tag iracing-api:ci .
 
