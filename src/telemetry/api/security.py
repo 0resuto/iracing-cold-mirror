@@ -2,28 +2,31 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 
 from telemetry.config import settings
 
 logger = logging.getLogger(__name__)
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+_BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
 
 
 def verify_password(plain_password: str, hashed_or_plain: str) -> bool:
-    if not hashed_or_plain:
+    if not plain_password or not hashed_or_plain:
         return False
 
-    # Hash
-    if pwd_context.identify(hashed_or_plain):
+    # Bcrypt hash (also accepts hashes created by the former passlib setup)
+    if hashed_or_plain.startswith(_BCRYPT_PREFIXES):
         try:
-            return pwd_context.verify(plain_password, hashed_or_plain)
-        except Exception:
+            return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_or_plain.encode("utf-8"))
+        except ValueError:
             return False
 
-    # Plaintext fallback (dev mode)
+    # Plaintext fallback is only tolerated in development
+    if settings.env != "development":
+        return False
+
     logger.warning(
         "CRITICAL SECURITY WARNING: Falling back to plaintext password comparison! "
         "You MUST configure ADMIN_PASSWORD_HASH in your production .env file."
@@ -32,7 +35,7 @@ def verify_password(plain_password: str, hashed_or_plain: str) -> bool:
 
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
