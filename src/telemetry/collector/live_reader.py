@@ -95,14 +95,22 @@ class IRacingLiveReader:
         return default if value is None else value
 
     def _read_snapshot(self):
+        data = self._read_core()
+        data.update(self._read_weather())
+        data.update(self._read_lap_deltas())
+        data.update(self._read_lap_times())
+
+        data = calculate_wheel_physics(data)
+        data["grid"] = self._read_grid()
+        return data
+
+    def _read_core(self):
         speed_ms = self._get_val("Speed")
         velocity_x = self._get_val("VelocityX")
         velocity_y = self._get_val("VelocityY")
 
-        speed_kmh = speed_ms * 3.6
-
-        data = {
-            "speed": speed_kmh,
+        return {
+            "speed": speed_ms * 3.6,
             "rpm": self._get_val("RPM"),
             "gear": safe_int(self._get_val("Gear", 0)),
             "throttle": self._get_val("Throttle"),
@@ -114,21 +122,6 @@ class IRacingLiveReader:
             "session_time": self._get_val("SessionTime"),
             "lap": safe_int(self._get_val("Lap", 0)),
             "lap_dist_pct": self._get_val("LapDistPct"),
-            "fuel_level": self._get_val("FuelLevel"),
-            "fuel_use_per_hour": self._get_val("FuelUsePerHour"),
-            "fuel_level_pct": self._get_val("FuelLevelPct"),
-            "air_temp": self._get_val("AirTemp"),
-            "track_temp": self._get_val("TrackTemp"),
-            "wind_vel": self._get_val("WindVel"),
-            "wind_dir": self._get_val("WindDir"),
-            "skies": safe_int(self._get_val("Skies", 0)),
-            "on_pit_road": self._get_val("OnPitRoad", False),
-            "pit_sv_flags": safe_int(self._get_val("PitSvFlags", 0)),
-            "pit_sv_fuel": self._get_val("PitSvFuel"),
-            "session_flags": safe_int(self._get_val("SessionFlags", 0)),
-            "session_time_remain": self._get_val("SessionTimeRemain"),
-            "session_laps_remain": safe_int(self._get_val("SessionLapsRemainEx", 0)),
-            "session_best_lap_time": self._get_val("SessionFastestTime", -1),
             "lap_number": safe_int(self._get_val("Lap", 0)),
             "player_car_idx": getattr(self, "_driver_car_idx", None),
             "lat": self._get_val("Lat", None),
@@ -145,61 +138,80 @@ class IRacingLiveReader:
             "rf_speed": self._get_val("RFspeed", speed_ms) * 3.6,
             "lr_speed": self._get_val("LRspeed", speed_ms) * 3.6,
             "rr_speed": self._get_val("RRspeed", speed_ms) * 3.6,
+            "slip_angle": (
+                math.degrees(math.atan2(velocity_y, velocity_x)) if speed_ms > 2.0 else 0.0
+            ),
+            "car_left_right": self._get_val("CarLeftRight", 0),
             "abs_active": False,
             "tc_active": False,
         }
 
-        data["slip_angle"] = (
-            math.degrees(math.atan2(velocity_y, velocity_x)) if speed_ms > 2.0 else 0.0
-        )
+    def _read_weather(self):
+        return {
+            "fuel_level": self._get_val("FuelLevel"),
+            "fuel_use_per_hour": self._get_val("FuelUsePerHour"),
+            "fuel_level_pct": self._get_val("FuelLevelPct"),
+            "air_temp": self._get_val("AirTemp"),
+            "track_temp": self._get_val("TrackTemp"),
+            "wind_vel": self._get_val("WindVel"),
+            "wind_dir": self._get_val("WindDir"),
+            "skies": safe_int(self._get_val("Skies", 0)),
+            "on_pit_road": self._get_val("OnPitRoad", False),
+            "pit_sv_flags": safe_int(self._get_val("PitSvFlags", 0)),
+            "pit_sv_fuel": self._get_val("PitSvFuel"),
+            "session_flags": safe_int(self._get_val("SessionFlags", 0)),
+            "session_time_remain": self._get_val("SessionTimeRemain"),
+            "session_laps_remain": safe_int(self._get_val("SessionLapsRemainEx", 0)),
+            "session_best_lap_time": self._get_val("SessionFastestTime", -1),
+        }
 
-        data["car_left_right"] = self._get_val("CarLeftRight", 0)
-
-        data["lap_delta_to_best_lap"] = self._get_val("LapDeltaToBestLap", 0.0)
-        data["lap_delta_to_best_lap_ok"] = bool(self._get_val("LapDeltaToBestLap_OK", True))
-        data["lap_delta_to_session_best_lap"] = self._get_val("LapDeltaToSessionBestLap", 0.0)
-        data["lap_delta_to_session_best_lap_ok"] = bool(
-            self._get_val("LapDeltaToSessionBestLap_OK", True)
-        )
-        data["lap_delta_to_optimal_lap"] = self._get_val("LapDeltaToOptimalLap", 0.0)
-        data["lap_delta_to_optimal_lap_ok"] = bool(self._get_val("LapDeltaToOptimalLap_OK", True))
-        data["lap_delta_to_session_optimal_lap"] = self._get_val("LapDeltaToSessionOptimalLap", 0.0)
-        data["lap_delta_to_session_optimal_lap_ok"] = bool(
-            self._get_val("LapDeltaToSessionOptimalLap_OK", True)
-        )
-
+    def _read_lap_deltas(self):
         last_lap_delta = self._get_val(
             "LapDeltaToSessionLastlLap", self._get_val("LapDeltaToSessionLastLap", 0.0)
         )
         last_lap_delta_ok = self._get_val(
             "LapDeltaToSessionLastlLap_OK", self._get_val("LapDeltaToSessionLastLap_OK", True)
         )
-        data["lap_delta_to_session_last_lap"] = last_lap_delta
-        data["lap_delta_to_session_last_lap_ok"] = bool(last_lap_delta_ok)
 
-        data["lap_delta_to_all_time_best_lap"] = self._get_val("LapDeltaToAllTimeBestLap", 0.0)
-        data["lap_delta_to_all_time_best_lap_ok"] = bool(
-            self._get_val("LapDeltaToAllTimeBestLap_OK", True)
-        )
-        data["lap_delta_to_all_time_optimal_lap"] = self._get_val(
-            "LapDeltaToAllTimeOptimalLap", 0.0
-        )
-        data["lap_delta_to_all_time_optimal_lap_ok"] = bool(
-            self._get_val("LapDeltaToAllTimeOptimalLap_OK", True)
-        )
+        return {
+            "lap_delta_to_best_lap": self._get_val("LapDeltaToBestLap", 0.0),
+            "lap_delta_to_best_lap_ok": bool(self._get_val("LapDeltaToBestLap_OK", True)),
+            "lap_delta_to_session_best_lap": self._get_val("LapDeltaToSessionBestLap", 0.0),
+            "lap_delta_to_session_best_lap_ok": bool(
+                self._get_val("LapDeltaToSessionBestLap_OK", True)
+            ),
+            "lap_delta_to_optimal_lap": self._get_val("LapDeltaToOptimalLap", 0.0),
+            "lap_delta_to_optimal_lap_ok": bool(self._get_val("LapDeltaToOptimalLap_OK", True)),
+            "lap_delta_to_session_optimal_lap": self._get_val("LapDeltaToSessionOptimalLap", 0.0),
+            "lap_delta_to_session_optimal_lap_ok": bool(
+                self._get_val("LapDeltaToSessionOptimalLap_OK", True)
+            ),
+            "lap_delta_to_session_last_lap": last_lap_delta,
+            "lap_delta_to_session_last_lap_ok": bool(last_lap_delta_ok),
+            "lap_delta_to_all_time_best_lap": self._get_val("LapDeltaToAllTimeBestLap", 0.0),
+            "lap_delta_to_all_time_best_lap_ok": bool(
+                self._get_val("LapDeltaToAllTimeBestLap_OK", True)
+            ),
+            "lap_delta_to_all_time_optimal_lap": self._get_val("LapDeltaToAllTimeOptimalLap", 0.0),
+            "lap_delta_to_all_time_optimal_lap_ok": bool(
+                self._get_val("LapDeltaToAllTimeOptimalLap_OK", True)
+            ),
+        }
 
-        data["lap_current_lap_time"] = self._get_val("LapCurrentLapTime", 0.0)
-        data["lap_best_lap_time"] = self._get_val("LapBestLapTime", 0.0)
-        data["lap_last_lap_time"] = self._get_val("LapLastLapTime", 0.0)
-        data["lap_optimal_lap_time"] = self._get_val("LapOptimalLapTime", 0.0)
-        data["session_optimal_lap_time"] = self._get_val(
-            "SessionOptimalLapTime", self._get_val("LapSessionOptimalLapTime", 0.0)
-        )
-        data["all_time_best_lap_time"] = self._get_val("AllTimeBestLapTime", 0.0)
-        data["all_time_optimal_lap_time"] = self._get_val("AllTimeOptimalLapTime", 0.0)
+    def _read_lap_times(self):
+        return {
+            "lap_current_lap_time": self._get_val("LapCurrentLapTime", 0.0),
+            "lap_best_lap_time": self._get_val("LapBestLapTime", 0.0),
+            "lap_last_lap_time": self._get_val("LapLastLapTime", 0.0),
+            "lap_optimal_lap_time": self._get_val("LapOptimalLapTime", 0.0),
+            "session_optimal_lap_time": self._get_val(
+                "SessionOptimalLapTime", self._get_val("LapSessionOptimalLapTime", 0.0)
+            ),
+            "all_time_best_lap_time": self._get_val("AllTimeBestLapTime", 0.0),
+            "all_time_optimal_lap_time": self._get_val("AllTimeOptimalLapTime", 0.0),
+        }
 
-        data = calculate_wheel_physics(data)
-
+    def _read_grid(self):
         grid_vars = [
             "CarIdxLap",
             "CarIdxLapCompleted",
@@ -239,9 +251,7 @@ class IRacingLiveReader:
                         )
 
                     active_cars[str(i)] = car_data
-        data["grid"] = active_cars
-
-        return data
+        return active_cars
 
     def read(self):
         while True:
