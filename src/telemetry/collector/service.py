@@ -161,5 +161,5 @@ def run(reader):
             logger.info("Stopped by user")
             break
         except (ConnectionError, WebSocketException, TimeoutError) as e:
-            logger.error(f"Connection lost: {e}. Reconnecting in 2s...")
+            logger.error("Connection lost: %s. Reconnecting in 2s...", e)
             time.sleep(2)

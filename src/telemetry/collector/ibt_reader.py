@@ -3,18 +3,10 @@ import math
 
 import irsdk
 
+from telemetry.collector.drivers import build_session_drivers, safe_int
 from telemetry.physics import calculate_wheel_physics
 
 logger = logging.getLogger(__name__)
-
-
-def safe_int(val, default=0):
-    try:
-        if math.isnan(val):
-            return default
-        return int(val)
-    except (ValueError, TypeError):
-        return default
 
 
 class IBTReader:
@@ -69,34 +61,8 @@ class IBTReader:
             driver_info = session_info.get("DriverInfo", {})
             self.redline_rpm = int(driver_info.get("DriverCarRedLine", 8500))
             drivers = driver_info.get("Drivers", [])
+            self.session_drivers = build_session_drivers(drivers)
             for d in drivers:
-                self.session_drivers.append(
-                    {
-                        "CarIdx": d.get("CarIdx"),
-                        "UserName": d.get("UserName"),
-                        "CarNumber": d.get("CarNumber"),
-                        "CarClassID": d.get("CarClassID"),
-                        "CarClassShortName": d.get("CarClassShortName"),
-                        "TeamName": d.get("TeamName"),
-                        "IRating": d.get("IRating"),
-                        "LicLevel": d.get("LicLevel"),
-                        "LicSubLevel": d.get("LicSubLevel"),
-                        "LicString": d.get("LicString"),
-                        "LicColor": d.get("LicColor"),
-                        "StartingPosition": d.get("StartingPosition"),
-                        "IsSpectator": d.get("IsSpectator"),
-                        "IsPaceCar": d.get("CarIsPaceCar", d.get("IsPaceCar")),
-                        "CarPath": d.get("CarPath"),
-                        "CarID": d.get("CarID"),
-                        "CarClassRelSpeed": d.get("CarClassRelSpeed"),
-                        "CarClassEstLapTime": d.get("CarClassEstLapTime"),
-                        "CarClassMaxFuelPct": d.get("CarClassMaxFuelPct"),
-                        "CarClassWeightPenalty": d.get("CarClassWeightPenalty"),
-                        "CarClassPowerAdjust": d.get("CarClassPowerAdjust"),
-                        "CarClassDryTireSetLimit": d.get("CarClassDryTireSetLimit"),
-                        "CarClassColor": d.get("CarClassColor"),
-                    }
-                )
                 if d.get("CarIdx") == driver_info.get("DriverCarIdx"):
                     self.player_name = d.get("UserName", "Unknown Player")
                     self.car_name = (
