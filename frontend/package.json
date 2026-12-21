@@ -12,7 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@0resuto/ui-kit": "github:0resuto/ui-kit",
+    "@0resuto/ui-kit": "github:0resuto/ui-kit#912659a4ca6a580f22ac5081e627f46e7f9d3618",
     "@tanstack/react-query": "^5.101.2",
     "cold-mirror-widgets": "github:0resuto/cold-mirror-widgets#0ef16fc",
     "d3-selection": "^3.0.0",
@@ -40,6 +40,6 @@
   },
   "allowScripts": {
     "github:0resuto/cold-mirror-widgets#0ef16fcfa0076c4ac6e77174728890d8f8e47164": true,
-    "github:0resuto/ui-kit#8f70ed91608db02354cd1f6c219556cfd8811e65": true
+    "github:0resuto/ui-kit#912659a4ca6a580f22ac5081e627f46e7f9d3618": true
   }
 }
