@@ -43,10 +43,7 @@ warn_redundant_casts = true
 warn_unused_configs = true
 
 [[tool.mypy.overrides]]
-module = [
-    "irsdk.*",
-    "pyirsdk.*",
-]
+module = ["irsdk.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
