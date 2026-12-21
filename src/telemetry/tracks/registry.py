@@ -41,7 +41,7 @@ class TrackRegistry:
         self._alias_map.clear()
 
         if not self.tracks_dir.exists():
-            logger.warning(f"Tracks directory not found: {self.tracks_dir}")
+            logger.warning("Tracks directory not found: %s", self.tracks_dir)
             return
 
         for file_path in self.tracks_dir.glob("*.json"):
@@ -51,9 +51,9 @@ class TrackRegistry:
                 track_def = TrackDefinition(**data)
                 self.register_track(track_def)
             except Exception as e:
-                logger.error(f"Failed to load track definition from {file_path.name}: {e}")
+                logger.error("Failed to load track definition from %s: %s", file_path.name, e)
 
-        logger.info(f"Loaded {len(self._tracks)} track definitions from {self.tracks_dir}")
+        logger.info("Loaded %s track definitions from %s", len(self._tracks), self.tracks_dir)
 
     def register_track(self, track: TrackDefinition) -> None:
         # Registers a track definition and indexes its canonical name and aliases

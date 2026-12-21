@@ -22,7 +22,7 @@ async def websocket_telemetry(websocket: WebSocket):
             text = snapshot.decode("utf-8") if isinstance(snapshot, bytes) else snapshot
             await websocket.send_text(text)
     except Exception as e:
-        logger.warning(f"Could not fetch initial snapshot: {e}")
+        logger.warning("Could not fetch initial snapshot: %s", e)
 
     pubsub = redis_client.pubsub()
     await pubsub.subscribe("telemetry:stream")
@@ -43,7 +43,7 @@ async def websocket_telemetry(websocket: WebSocket):
     except WebSocketDisconnect:
         logger.info("Client disconnected cleanly")
     except Exception as e:
-        logger.debug(f"WebSocket closed with exception: {e}")
+        logger.debug("WebSocket closed with exception: %s", e)
     finally:
         try:
             await pubsub.unsubscribe("telemetry:stream")
@@ -74,9 +74,9 @@ async def websocket_publish_telemetry(websocket: WebSocket):
                 await redis_client.set("telemetry:latest", data)
                 await redis_client.publish("telemetry:stream", data)
             except Exception as e:
-                logger.error(f"Error publishing data: {e}")
+                logger.error("Error publishing data: %s", e)
                 await asyncio.sleep(0.5)
     except WebSocketDisconnect:
         logger.info("Publisher disconnected")
     except Exception as e:
-        logger.error(f"Publisher error: {e}")
+        logger.error("Publisher error: %s", e)
