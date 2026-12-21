@@ -107,8 +107,8 @@ def analyze_lap(
             corners_data=corners_data,
         )
     except Exception as e:
-        logger.error(f"Failed to generate AI insights: {e}", exc_info=True)
-        raise HTTPException(status_code=502, detail=f"AI Engine error: {str(e)}") from e
+        logger.error("Failed to generate AI insights: %s", e, exc_info=True)
+        raise HTTPException(status_code=502, detail="AI analysis is temporarily unavailable") from e
 
     # Cache response in Redis for 1 day (86400 seconds)
     redis_sync.setex(cache_key, 86400, json.dumps(analysis_result))

@@ -66,8 +66,12 @@ def generate_coach_insights(
     with httpx.Client(timeout=20.0) as client:
         response = client.post(endpoint_url, json=payload, headers=headers)
         if response.status_code != 200:
-            logger.error(f"LLM API request failed: {response.status_code} - {response.text}")
-            raise RuntimeError(f"LLM API returned status {response.status_code}: {response.text}")
+            logger.error(
+                "LLM API request failed: %s - %s",
+                response.status_code,
+                response.text[:200],
+            )
+            raise RuntimeError(f"LLM API returned status {response.status_code}")
 
         data = response.json()
         raw_text = data["choices"][0]["message"]["content"].strip()

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import tempfile
 import uuid
@@ -34,6 +35,8 @@ from telemetry.redis import redis_sync
 from telemetry.services.delta import calculate_delta
 from telemetry.services.importer import import_ibt_to_db
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 
 
@@ -58,8 +61,11 @@ def process_file_in_background(tmp_path: str, task_id: str):
                 600,
                 json.dumps({"status": "skipped", "message": "File already imported"}),
             )
-    except Exception as e:
-        redis_sync.setex(redis_key, 600, json.dumps({"status": "error", "message": str(e)}))
+    except Exception:
+        logger.error("Background import failed for task %s", task_id, exc_info=True)
+        redis_sync.setex(
+            redis_key, 600, json.dumps({"status": "error", "message": "Import failed"})
+        )
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
