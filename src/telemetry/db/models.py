@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from telemetry.db import Base
 
@@ -31,7 +31,9 @@ class Session(Base):
     track_length = Column(Float, nullable=True)
     car_name = Column(String, nullable=True)
     start_time = Column(DateTime, nullable=True, default=lambda: datetime.now(UTC))
-    duration_seconds = Column(Float, nullable=True, default=0.0)
+    # DB column is nullable, but importers always write a float; keep the Python type as float
+    # so callers can use it without None checks.
+    duration_seconds: Mapped[float] = mapped_column(Float, nullable=True, default=0.0)
     redline_rpm = Column(Integer, nullable=True, default=8500)
     laps = relationship(
         "Lap", back_populates="session", cascade="all, delete-orphan", passive_deletes=True
@@ -47,7 +49,7 @@ class Lap(Base):
         Integer, ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
     )
     lap_number = Column(Integer, nullable=False)
-    lap_time = Column(Float, default=0.0, index=True)
+    lap_time: Mapped[float] = mapped_column(Float, nullable=True, default=0.0, index=True)
 
     session = relationship("Session", back_populates="laps")
     telemetry_data = relationship(
