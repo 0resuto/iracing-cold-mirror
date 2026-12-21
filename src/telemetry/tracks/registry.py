@@ -7,8 +7,19 @@ from telemetry.tracks.schema import TrackDefinition
 
 logger = logging.getLogger(__name__)
 
-# Path to data/tracks relative to project root
-TRACKS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data" / "tracks"
+
+def _resolve_tracks_dir() -> Path:
+    # Repository checkout first, then the working directory: the Docker image
+    # installs the package into site-packages and runs from /app with data/ present.
+    repo_dir = Path(__file__).resolve().parent.parent.parent.parent / "data" / "tracks"
+    cwd_dir = Path.cwd() / "data" / "tracks"
+    for candidate in (repo_dir, cwd_dir):
+        if candidate.is_dir():
+            return candidate
+    return repo_dir
+
+
+TRACKS_DIR = _resolve_tracks_dir()
 
 
 def _normalize_name(name: str) -> str:
