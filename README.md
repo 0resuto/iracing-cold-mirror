@@ -132,6 +132,11 @@ iracing-telemetry/
 Double-click **`setup.bat`** in the root folder.
 This automatically configures Python `venv`, installs backend/frontend dependencies, and creates `.env`.
 
+Then open `.env` and fill in the secrets you need for local development:
+- `ADMIN_PASSWORD` (plain text, development only) or `ADMIN_PASSWORD_HASH` — admin login;
+- `JWT_SECRET_KEY` — token signing (`python -c "import secrets; print(secrets.token_urlsafe(48))"`);
+- `API_KEY` — required for live telemetry publishing over WebSocket (`/api/v1/ws/telemetry/publish`).
+
 ### Step 2: Running the Platform
 
 - **For Gaming PC (Client Agents)**:
@@ -157,8 +162,21 @@ docker compose up -d --build
 
 The web dashboard will be accessible at `http://your-server-ip:8080`.
 
+### Required environment variables (`.env`)
+
+Compose starts the API with `ENV=production`, so it refuses to boot with weak or missing secrets. Create `.env` in the project root with at least:
+
+```env
+POSTGRES_PASSWORD=<strong-url-safe-password>
+API_KEY=<python -c "import secrets; print(secrets.token_urlsafe(32))">
+JWT_SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(48))">
+ADMIN_PASSWORD_HASH=<python -c "from telemetry.api.security import get_password_hash; print(get_password_hash('your-password'))">
+```
+
+Optional: `ADMIN_USERNAME` (default `admin`), `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` for the AI lap coach, `FRONTEND_PORT` (default `8080`).
+
 ### Connecting Gaming PC to Remote Server
-1. On your Gaming PC, configure `SERVER_URL` and optional `API_KEY` in `.env`:
+1. On your Gaming PC, configure `SERVER_URL` and `API_KEY` in `.env` (the same key as on the server):
    ```env
    SERVER_URL=http://your-server-ip:8080
    API_KEY=your_secret_api_key
