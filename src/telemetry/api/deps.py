@@ -12,10 +12,15 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def verify_api_key(header_key: str | None = Security(api_key_header)) -> None:
-    # In dev mode (API_KEY not set), skip authentication for convenience.
-    # Set API_KEY in .env to enable protection.
+    # In development (API_KEY not set), skip authentication for convenience.
+    # Outside development, a missing API_KEY is a server configuration error.
     if not settings.api_key or not settings.api_key.strip():
-        return
+        if settings.env == "development":
+            return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API key is not configured",
+        )
 
     if not header_key or not secrets.compare_digest(header_key, settings.api_key):
         raise HTTPException(

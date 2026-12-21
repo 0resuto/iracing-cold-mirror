@@ -55,11 +55,16 @@ async def websocket_telemetry(websocket: WebSocket):
 
 @router.websocket("/ws/telemetry/publish")
 async def websocket_publish_telemetry(websocket: WebSocket):
-    if settings.api_key and settings.api_key.strip():
-        token = websocket.headers.get("X-API-Key")
-        if not token or not secrets.compare_digest(token, settings.api_key):
-            await websocket.close(code=4003, reason="Forbidden")
-            return
+    if not settings.api_key or not settings.api_key.strip():
+        logger.warning("Rejecting telemetry publisher: API_KEY is not configured")
+        await websocket.close(code=4003, reason="API key is not configured")
+        return
+
+    token = websocket.headers.get("X-API-Key")
+    if not token or not secrets.compare_digest(token, settings.api_key):
+        await websocket.close(code=4003, reason="Forbidden")
+        return
+
     await websocket.accept()
     logger.info("Publisher connected")
     try:
