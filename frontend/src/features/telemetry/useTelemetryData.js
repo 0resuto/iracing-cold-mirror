@@ -14,50 +14,64 @@ export function useTelemetryData() {
   const { data: playersData = [] } = useHistoryQuery();
   const players = playersData;
 
-  const currentSession = useMemo(() => {
-    if (!selectedLap || !players.length) return null;
+  // Build indexes once per players change instead of rescanning every session/lap on each render.
+  const lapIndex = useMemo(() => {
+    const sessionsByLapId = new Map();
+    const statsByTrack = new Map();
+
     for (const player of players) {
-      for (const session of player.sessions || []) {
-        if (session.laps?.some((l) => l.id === selectedLap.id)) {
-          return session;
+      for (const session of (player.sessions || [])) {
+        const track = session.track_name;
+        const car = session.car_name || '';
+
+        let cars = statsByTrack.get(track);
+        if (!cars) {
+          cars = new Map();
+          statsByTrack.set(track, cars);
         }
-      }
-    }
-    return null;
-  }, [selectedLap, players]);
+        let stats = cars.get(car);
+        if (!stats) {
+          stats = { bestLapId: null, minTime: Infinity, lapIds: new Set() };
+          cars.set(car, stats);
+        }
 
-  const trackLength = currentSession?.track_length || null;
-  
-  const { bestLapId, validReferenceLapId } = useMemo(() => {
-    if (!selectedLap || !players.length) return { bestLapId: null, validReferenceLapId: null };
-
-    let bestLap = null;
-    let refValid = false;
-    let minTime = Infinity;
-    const targetTrack = selectedLap.track_name;
-    const targetCar = selectedLap.car_name || '';
-
-    for (const player of players) {
-      for (const s of (player.sessions || [])) {
-        if (s.track_name === targetTrack && (s.car_name || '') === targetCar) {
-          for (const l of (s.laps || [])) {
-            if (l.id === referenceLapId) refValid = true;
-            if (l.lap_number > 0 && l.lap_time > 0) {
-              if (l.lap_time < minTime) {
-                minTime = l.lap_time;
-                bestLap = l;
-              }
-            }
+        for (const lap of (session.laps || [])) {
+          if (!sessionsByLapId.has(lap.id)) {
+            sessionsByLapId.set(lap.id, { player, session });
+          }
+          stats.lapIds.add(lap.id);
+          if (lap.lap_number > 0 && lap.lap_time > 0 && lap.lap_time < stats.minTime) {
+            stats.minTime = lap.lap_time;
+            stats.bestLapId = lap.id;
           }
         }
       }
     }
 
+    return { sessionsByLapId, statsByTrack };
+  }, [players]);
+
+  const currentSession = useMemo(() => {
+    if (!selectedLap || !players.length) return null;
+    return lapIndex.sessionsByLapId.get(selectedLap.id)?.session || null;
+  }, [selectedLap, players, lapIndex]);
+
+  const trackLength = currentSession?.track_length || null;
+
+  const { bestLapId, validReferenceLapId } = useMemo(() => {
+    if (!selectedLap || !players.length) return { bestLapId: null, validReferenceLapId: null };
+
+    const targetTrack = selectedLap.track_name;
+    const targetCar = selectedLap.car_name || '';
+    const stats = lapIndex.statsByTrack.get(targetTrack)?.get(targetCar);
+
+    if (!stats) return { bestLapId: null, validReferenceLapId: null };
+
     return {
-      bestLapId: bestLap ? bestLap.id : null,
-      validReferenceLapId: refValid ? referenceLapId : null
+      bestLapId: stats.bestLapId,
+      validReferenceLapId: stats.lapIds.has(referenceLapId) ? referenceLapId : null
     };
-  }, [selectedLap, players, referenceLapId]);
+  }, [selectedLap, players, referenceLapId, lapIndex]);
 
   const activeRefId = validReferenceLapId || bestLapId;
 
