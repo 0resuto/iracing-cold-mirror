@@ -1,7 +1,10 @@
 import hashlib
 import logging
-from typing import NamedTuple
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, NamedTuple
 
+from sqlalchemy.orm import Session as DBSession
 from tqdm import tqdm
 
 from telemetry.collector.ibt_reader import IBTReader
@@ -17,6 +20,12 @@ from telemetry.db.models import (
     Session as RacingSession,
 )
 
+MIN_VALID_LAP_TIME_S = 15.0
+LAP_WRAP_FROM = 0.8
+LAP_WRAP_TO = 0.2
+BATCH_SIZE = 10000
+PROGRESS_EVERY = 5000
+
 
 def get_file_hash(file_path: str) -> str:
     sha256 = hashlib.sha256()
@@ -29,7 +38,7 @@ def get_file_hash(file_path: str) -> str:
 logger = logging.getLogger(__name__)
 
 
-def _get_or_create_player(db, player_name: str) -> Player:
+def _get_or_create_player(db: DBSession, player_name: str) -> Player:
     player = db.query(Player).filter_by(name=player_name).first()
     if not player:
         player = Player(name=player_name)
@@ -39,7 +48,7 @@ def _get_or_create_player(db, player_name: str) -> Player:
 
 
 def _create_session(
-    db,
+    db: DBSession,
     player_id: int,
     track_name: str,
     car_name: str,
@@ -60,7 +69,21 @@ def _create_session(
     return session
 
 
-def _build_telemetry(lap_id: int, session_time: float, data: dict) -> Telemetry:
+def _create_lap(db: DBSession, session: RacingSession, lap_number: int) -> RacingLap:
+    lap = RacingLap(session_id=session.id, lap_number=lap_number, lap_time=0.0)
+    db.add(lap)
+    db.flush()
+    return lap
+
+
+def _create_sector(db: DBSession, lap: RacingLap, sector_number: int, sector_time: float) -> Sector:
+    sector = Sector(lap_id=lap.id, sector_number=sector_number, sector_time=sector_time)
+    db.add(sector)
+    db.flush()
+    return sector
+
+
+def _build_telemetry(lap_id: int, session_time: float, data: dict[str, Any]) -> Telemetry:
     return Telemetry(
         lap_id=lap_id,
         session_time=session_time,
@@ -89,90 +112,178 @@ def _build_telemetry(lap_id: int, session_time: float, data: dict) -> Telemetry:
     )
 
 
-class LapTransitionResult(NamedTuple):
-    lap: RacingLap
-    sector_id: int
-    sector_start_time: float
-    lap_number: int
+class _SessionMetadata(NamedTuple):
+    player_name: str
+    track_name: str
+    track_length: float | None
+    car_name: str
+    redline_rpm: int
+
+
+def _extract_session_metadata(reader: Any) -> _SessionMetadata:
+    return _SessionMetadata(
+        player_name=getattr(reader, "player_name", "Unknown Player"),
+        track_name=getattr(reader, "track_name", "Unknown Track"),
+        track_length=getattr(reader, "track_length", None),
+        car_name=getattr(reader, "car_name", "Unknown Car"),
+        redline_rpm=getattr(reader, "redline_rpm", 8500),
+    )
+
+
+@dataclass
+class _ImportState:
+    """Mutable lap/sector tracking state for a single import run."""
+
+    session: RacingSession
+    current_lap: RacingLap
+    current_lap_num: int
     lap_start_time: float
+    sector_start_time: float
+    last_lap_dist_pct: float = 0.0
+    lap_last_lap_time: float = 0.0
+    current_sector_id: int = 0
 
 
-def _handle_lap_transition(
-    db,
-    data,
-    current_lap,
-    lap_last_lap_time,
-    sector_start_time,
-    lap_start_time,
-    current_sector_id,
-    current_lap_num,
-    current_session,
-):
-    actual_lap_time = lap_last_lap_time - lap_start_time
+def _start_first_lap(
+    db: DBSession, session: RacingSession, first_frame: dict[str, Any]
+) -> _ImportState:
+    """Create the initial lap (0 for Outlap, 1 for Lap 1) from the first frame."""
+    current_lap_num = first_frame.get("lap", 0)
+    lap_start_time = first_frame.get("session_time", 0.0)
+    current_lap = _create_lap(db, session, current_lap_num)
+    return _ImportState(
+        session=session,
+        current_lap=current_lap,
+        current_lap_num=current_lap_num,
+        lap_start_time=lap_start_time,
+        sector_start_time=lap_start_time,
+    )
 
-    if actual_lap_time < 15.0 or actual_lap_time == 0.0:
-        current_lap.lap_time = -1.0
+
+def _handle_lap_transition(db: DBSession, state: _ImportState, data: dict[str, Any]) -> None:
+    """Close the wrapped lap and its final sector, then open the next lap."""
+    actual_lap_time = state.lap_last_lap_time - state.lap_start_time
+
+    if actual_lap_time < MIN_VALID_LAP_TIME_S or actual_lap_time == 0.0:
+        state.current_lap.lap_time = -1.0
     else:
-        current_lap.lap_time = actual_lap_time
+        state.current_lap.lap_time = actual_lap_time
 
     db.flush()
-    current_sector_time = lap_last_lap_time - sector_start_time
-    new_sector = Sector(
-        lap_id=current_lap.id,
-        sector_number=current_sector_id,
+    current_sector_time = state.lap_last_lap_time - state.sector_start_time
+    _create_sector(
+        db,
+        lap=state.current_lap,
+        sector_number=state.current_sector_id,
         sector_time=current_sector_time,
     )
-    db.add(new_sector)
-    db.flush()
+
     iracing_lap = data.get("lap")
-    if iracing_lap is not None and iracing_lap > current_lap_num:
+    if iracing_lap is not None and iracing_lap > state.current_lap_num:
         new_lap_num = iracing_lap
     else:
-        new_lap_num = current_lap_num + 1
-    new_lap = RacingLap(session_id=current_session.id, lap_number=new_lap_num, lap_time=0.0)
-    db.add(new_lap)
-    db.flush()
+        new_lap_num = state.current_lap_num + 1
+    new_lap = _create_lap(db, state.session, new_lap_num)
 
-    return LapTransitionResult(
-        lap=new_lap,
-        sector_id=0,
-        sector_start_time=lap_last_lap_time,
-        lap_number=new_lap_num,
-        lap_start_time=lap_last_lap_time,
+    state.current_lap = new_lap
+    state.current_sector_id = 0
+    state.sector_start_time = state.lap_last_lap_time
+    state.current_lap_num = new_lap_num
+    state.lap_start_time = state.lap_last_lap_time
+
+
+def _maybe_record_sector_split(
+    db: DBSession,
+    state: _ImportState,
+    sectors: list[dict[str, Any]],
+    session_time: float,
+    lap_dist_pct: float,
+) -> None:
+    """Record a sector split when the frame crosses the next sector boundary."""
+    next_sector_id = state.current_sector_id + 1
+    if len(sectors) <= 1 or next_sector_id >= len(sectors):
+        return
+
+    next_sector_start_time = sectors[next_sector_id]["SectorStartPct"]
+    if lap_dist_pct < next_sector_start_time:
+        return
+
+    _create_sector(
+        db,
+        lap=state.current_lap,
+        sector_number=state.current_sector_id,
+        sector_time=session_time - state.sector_start_time,
     )
+    state.current_sector_id = next_sector_id
+    state.sector_start_time = session_time
 
 
-def import_ibt_to_db(file_path: str, db_session_factory, progress_callback=None):
+def _process_frame(
+    db: DBSession, state: _ImportState, sectors: list[dict[str, Any]], data: dict[str, Any]
+) -> float:
+    """Advance lap/sector tracking for one frame and return its session time."""
+    session_time: float = data.get("session_time", 0.0)
+    lap_dist_pct: float = data.get("lap_dist_pct", 0.0)
+
+    if state.last_lap_dist_pct > LAP_WRAP_FROM and lap_dist_pct < LAP_WRAP_TO:
+        _handle_lap_transition(db, state, data)
+
+    _maybe_record_sector_split(db, state, sectors, session_time, lap_dist_pct)
+
+    state.last_lap_dist_pct = lap_dist_pct
+    state.lap_last_lap_time = session_time
+    return session_time
+
+
+def _flush_batch(db: DBSession, batch: list[Telemetry]) -> None:
+    db.add_all(batch)
+    db.flush()
+    batch.clear()
+
+
+def _finalize_import(db: DBSession, state: _ImportState, batch: list[Telemetry]) -> None:
+    """Mark an unfinished final lap as invalid, write leftover rows and commit."""
+    if state.current_lap.lap_time == 0.0:
+        state.current_lap.lap_time = -1.0
+        db.flush()
+
+    if len(batch) > 0:
+        db.add_all(batch)
+
+    state.session.duration_seconds = state.lap_last_lap_time
+    db.commit()
+    logger.info("Import completed!")
+
+
+def import_ibt_to_db(
+    file_path: str,
+    db_session_factory: Callable[[], DBSession],
+    progress_callback: Callable[[int, int], Any] | None = None,
+) -> bool:
     reader = IBTReader(file_path=file_path)
     db = db_session_factory()
 
     file_hash = get_file_hash(file_path)
     existing_session = db.query(RacingSession).filter_by(file_hash=file_hash).first()
     if existing_session:
-        logger.info(f"Skipping {file_path} - already imported (Hash: {file_hash})")
+        logger.info("Skipping %s - already imported (Hash: %s)", file_path, file_hash)
         db.close()
         return False
 
     pbar = None
     try:
-        batch = []
+        metadata = _extract_session_metadata(reader)
+        sectors: list[dict[str, Any]] = getattr(reader, "sectors", [])
 
-        lap_current_lap_time = 0
-        last_lap_dist_pct = 0.0
-        lap_last_lap_time = 0.0
-        lap_start_time = 0.0
-        sectors = getattr(reader, "sectors", [])
-        current_sector_id = 0
-        sector_start_time = 0.0
-        player_name = getattr(reader, "player_name", "Unknown Player")
-        track_name = getattr(reader, "track_name", "Unknown Track")
-        track_length = getattr(reader, "track_length", None)
-        car_name = getattr(reader, "car_name", "Unknown Car")
-        redline_rpm = getattr(reader, "redline_rpm", 8500)
-
-        player = _get_or_create_player(db, player_name)
+        player = _get_or_create_player(db, metadata.player_name)
         current_session = _create_session(
-            db, int(player.id), track_name, car_name, file_hash, redline_rpm, track_length
+            db,
+            int(player.id),
+            metadata.track_name,
+            metadata.car_name,
+            file_hash,
+            metadata.redline_rpm,
+            metadata.track_length,
         )
         db.flush()
 
@@ -181,98 +292,36 @@ def import_ibt_to_db(file_path: str, db_session_factory, progress_callback=None)
         if first_data is None:
             return False
 
-        current_lap_num = first_data.get("lap", 0)
+        state = _start_first_lap(db, current_session, first_data)
 
-        lap_start_time = first_data.get("session_time", 0.0)
-        sector_start_time = lap_start_time
-
-        current_lap = RacingLap(
-            session_id=current_session.id, lap_number=current_lap_num, lap_time=0.0
-        )
-        db.add(current_lap)
-        db.flush()
-        # Process telemetry frames starting with first_data
-        total_samples = getattr(reader, "num_samples", 0)
+        total_samples: int = getattr(reader, "num_samples", 0)
         pbar = tqdm(total=total_samples, desc="Importing IBT telemetry", unit="frames")
 
-        data = first_data
+        batch: list[Telemetry] = []
         frames_processed = 0
+        data = first_data
 
         while data is not None:
             pbar.update(1)
             frames_processed += 1
 
-            if progress_callback and frames_processed % 5000 == 0:
+            if progress_callback and frames_processed % PROGRESS_EVERY == 0:
                 progress_callback(frames_processed, total_samples)
 
-            lap_current_lap_time = data.get("session_time", 0.0)
-            lap_dist_pct = data.get("lap_dist_pct", 0.0)
+            session_time = _process_frame(db, state, sectors, data)
+            batch.append(_build_telemetry(int(state.current_lap.id), session_time, data))
 
-            if last_lap_dist_pct > 0.8 and lap_dist_pct < 0.2:
-                transition = _handle_lap_transition(
-                    db=db,
-                    data=data,
-                    current_lap=current_lap,
-                    lap_last_lap_time=lap_last_lap_time,
-                    sector_start_time=sector_start_time,
-                    lap_start_time=lap_start_time,
-                    current_sector_id=current_sector_id,
-                    current_lap_num=current_lap_num,
-                    current_session=current_session,
-                )
-                current_lap = transition.lap
-                current_sector_id = transition.sector_id
-                sector_start_time = transition.sector_start_time
-                current_lap_num = transition.lap_number
-                lap_start_time = transition.lap_start_time
-
-            next_sector_id = current_sector_id + 1
-
-            if len(sectors) > 1 and next_sector_id < len(sectors):
-                next_sector_start_time = sectors[next_sector_id]["SectorStartPct"]
-                if lap_dist_pct >= next_sector_start_time:
-                    current_sector_time = lap_current_lap_time - sector_start_time
-
-                    new_sector = Sector(
-                        lap_id=current_lap.id,
-                        sector_number=current_sector_id,
-                        sector_time=current_sector_time,
-                    )
-                    db.add(new_sector)
-                    db.flush()
-
-                    current_sector_id = next_sector_id
-                    sector_start_time = lap_current_lap_time
-
-            last_lap_dist_pct = lap_dist_pct
-            lap_last_lap_time = lap_current_lap_time
-
-            batch.append(_build_telemetry(int(current_lap.id), lap_current_lap_time, data))
-
-            if len(batch) >= 10000:
-                db.add_all(batch)
-                db.flush()
-                batch.clear()
+            if len(batch) >= BATCH_SIZE:
+                _flush_batch(db, batch)
 
             data = reader.read()
 
-        if current_lap and current_lap.lap_time == 0.0:
-            current_lap.lap_time = -1.0  # type: ignore[assignment]
-            db.flush()
-
-        if len(batch) > 0:
-            db.add_all(batch)
-
-        if current_session:
-            current_session.duration_seconds = lap_last_lap_time  # type: ignore[assignment]
-
-        db.commit()
-        logger.info("Import completed!")
+        _finalize_import(db, state, batch)
         return True
 
     except Exception as e:
         db.rollback()
-        logger.error(f"Import failed: {e}", exc_info=True)
+        logger.error("Import failed: %s", e, exc_info=True)
         raise
 
     finally:
