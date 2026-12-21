@@ -1,11 +1,11 @@
 from logging.config import fileConfig
 
-import telemetry.db.models  # noqa
 from sqlalchemy import engine_from_config, pool
+
+import telemetry.db.models  # noqa
+from alembic import context
 from telemetry.config import settings
 from telemetry.db import Base
-
-from alembic import context
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

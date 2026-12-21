@@ -3,9 +3,10 @@ import sys
 import time
 
 import httpx
-from telemetry.config import settings
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
+
+from telemetry.config import settings
 
 
 class Colors:

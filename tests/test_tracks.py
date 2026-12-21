@@ -28,9 +28,9 @@ def test_all_track_json_files_valid():
 
         # Verify turn percentages integrity (apex only; start/end_pct were removed)
         for turn in track.turns:
-            assert (
-                0.0 <= turn.apex_pct <= 1.0
-            ), f"Invalid apex_pct in {track.track_name} -> {turn.name}"
+            assert 0.0 <= turn.apex_pct <= 1.0, (
+                f"Invalid apex_pct in {track.track_name} -> {turn.name}"
+            )
 
 
 def test_track_registry_alias_resolutions():
