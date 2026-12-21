@@ -28,6 +28,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "pytest-cov",
+    "ruff>=0.17,<0.18",
     "mypy>=1.10.0",
     "types-PyYAML",
     "types-tqdm",
@@ -67,6 +69,13 @@ pythonpath = ["src"]
 filterwarnings = [
     "ignore::starlette.exceptions.StarletteDeprecationWarning",
 ]
+
+[tool.coverage.run]
+source = ["telemetry"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 60
 
 [tool.ruff]
 line-length = 100
