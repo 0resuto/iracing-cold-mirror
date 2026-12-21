@@ -3,6 +3,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session as DBSession
 
 from telemetry.api.deps import get_current_admin, get_db
@@ -15,10 +16,51 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["AI Coach"])
 
+MAX_TELEMETRY_POINTS_PER_LAP = 2000
+
 
 class AnalyzeLapRequest(BaseModel):
     lap_id: int = Field(..., description="Lap ID to analyze")
     reference_lap_id: int | None = Field(None, description="Optional reference lap ID")
+
+
+def _load_lap_telemetry(
+    db: DBSession, lap_id: int, max_points: int = MAX_TELEMETRY_POINTS_PER_LAP
+) -> list[Telemetry]:
+    """
+    Loads a lap's telemetry ordered by session time, evenly downsampled to at most
+    ``max_points`` rows. Laps within the cap are returned unchanged.
+    """
+    limit = max(1, max_points)
+    total = db.query(func.count(Telemetry.id)).filter(Telemetry.lap_id == lap_id).scalar() or 0
+    if total == 0:
+        return []
+
+    step = max(1, (total + limit - 1) // limit)
+    if step == 1:
+        return (
+            db.query(Telemetry)
+            .filter(Telemetry.lap_id == lap_id)
+            .order_by(Telemetry.session_time.asc(), Telemetry.id.asc())
+            .all()
+        )
+
+    stmt = text("""
+        SELECT * FROM (
+            SELECT *, ROW_NUMBER() OVER (ORDER BY session_time ASC, id ASC) AS rn
+            FROM telemetry
+            WHERE lap_id = :lap_id
+        ) sub
+        WHERE (rn - 1) % :step = 0
+        ORDER BY session_time ASC, id ASC
+        LIMIT :max_points
+    """)
+    return list(
+        db.query(Telemetry)
+        .from_statement(stmt)  # type: ignore[arg-type]
+        .params(lap_id=lap_id, step=step, max_points=limit)
+        .all()
+    )
 
 
 @router.post("/analyze-lap", summary="Analyze lap telemetry with AI")
@@ -67,19 +109,9 @@ def analyze_lap(
         except Exception:
             pass
 
-    # Fetch telemetry samples from database
-    cur_telemetry = (
-        db.query(Telemetry)
-        .filter(Telemetry.lap_id == cur_lap.id)
-        .order_by(Telemetry.session_time.asc())
-        .all()
-    )
-    ref_telemetry = (
-        db.query(Telemetry)
-        .filter(Telemetry.lap_id == ref_lap.id)
-        .order_by(Telemetry.session_time.asc())
-        .all()
-    )
+    # Fetch telemetry samples from database (sampled to cap points per lap)
+    cur_telemetry = _load_lap_telemetry(db, cur_lap.id)  # type: ignore[arg-type]
+    ref_telemetry = _load_lap_telemetry(db, ref_lap.id)  # type: ignore[arg-type]
 
     if not cur_telemetry or not ref_telemetry:
         raise HTTPException(status_code=404, detail="Telemetry points missing for analysis")
