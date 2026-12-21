@@ -1,6 +1,6 @@
 # iRacing Telemetry Analytics
 
-![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)
+![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-00a393.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)
@@ -90,25 +90,29 @@ flowchart LR
 ```text
 iracing-telemetry/
 ├── alembic/                 # Database migration scripts
+├── data/                    # Track definitions (JSON configs)
 ├── deploy/                  # Production Docker deployment files & entrypoint
 ├── dev/                     # Developer tools & dev control panel (dev/run_dev.bat)
 ├── frontend/                # React 19 web application (Vite + Nginx)
 ├── scripts/                 # Client agents, simulator studio & CLI runner
-├── telemetry/               # Main FastAPI backend package
-│   ├── api/                 # REST API routes and schemas
-│   ├── collector/           # Live memory reader, sim adapter & Redis streamer
-│   ├── db/                  # SQLAlchemy models and database setup
-│   ├── services/            # Core business logic (delta math, ibt import)
-│   └── simulator/           # Multi-class physics simulation & domain models
+├── src/
+│   └── telemetry/           # Main FastAPI backend package
+│       ├── api/             # REST API routes and schemas
+│       ├── collector/       # Live memory reader, sim adapter & Redis streamer
+│       ├── db/              # SQLAlchemy models and database setup
+│       ├── services/        # Core business logic (delta math, ibt import)
+│       ├── simulator/       # Multi-class physics simulation & domain models
+│       └── tracks/          # Track registry, schema & layout helpers
 ├── tests/                   # Pytest suite (Backend APIs, Simulators & Importers)
 ├── docker-compose.yml       # Production infrastructure orchestrator
+├── pyproject.toml           # Python dependencies & tooling config (hatchling)
 ├── README.md
 ├── run.bat                  # Client Control Panel (Gaming PC)
 └── setup.bat                # 1-click initial environment setup
 ```
 
 ## Tech Stack
-- **Backend**: Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic
+- **Backend**: Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic
 - **Database / Cache**: PostgreSQL 16, Redis Alpine
 - **Frontend**: React 19, Vite, Zustand, [cold-mirror-widgets](https://github.com/0resuto/cold-mirror-widgets), Recharts, Tailwind CSS
 - **Proxy / Web Server**: Nginx
@@ -120,7 +124,7 @@ iracing-telemetry/
 ## Getting Started
 
 ### Prerequisites
-- Python 3.11+
+- Python 3.12+
 - Node.js & npm *(Optional: only needed for local frontend development)*
 - Docker Desktop *(Optional: only needed for local server development)*
 

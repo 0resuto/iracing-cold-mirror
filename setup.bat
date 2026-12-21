@@ -15,7 +15,7 @@ if errorlevel 1 (
     echo [ERROR] Python is not installed or not available in PATH.
     echo.
     echo How to fix:
-    echo  1. Download Python 3.11+ from https://www.python.org/downloads/
+    echo  1. Download Python 3.12+ from https://www.python.org/downloads/
     echo  2. CRITICAL: Check "Add python.exe to PATH" during installation!
     echo.
     pause
