@@ -399,7 +399,7 @@ requires-dist = [
     { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "redis" },
-    { name = "sqlalchemy" },
+    { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "tqdm" },
     { name = "types-passlib", marker = "extra == 'dev'" },
     { name = "types-pyyaml", marker = "extra == 'dev'" },
