@@ -160,11 +160,11 @@ Deploy the entire server stack (PostgreSQL, Redis, FastAPI Backend, React Fronte
 docker compose up -d --build
 ```
 
-The web dashboard will be accessible at `http://your-server-ip:8080`.
+The frontend is published on `127.0.0.1:8080` only, so the dashboard is reachable locally on the server at `http://127.0.0.1:8080` and publicly through a TLS-terminating reverse proxy on the host (see [Reverse proxy and HTTPS](#reverse-proxy-and-https)). All containers run with `no-new-privileges`.
 
 ### Required environment variables (`.env`)
 
-Compose starts the API with `ENV=production`, so it refuses to boot with weak or missing secrets. Create `.env` in the project root with at least:
+Compose starts the API with `ENV=production`, so it refuses to boot with weak or missing secrets. Create `.env` in the project root (never commit it; restrict it with `chmod 600 .env`) with at least:
 
 ```env
 POSTGRES_PASSWORD=<strong-url-safe-password>
@@ -175,10 +175,32 @@ ADMIN_PASSWORD_HASH=<python -c "from telemetry.api.security import get_password_
 
 Optional: `ADMIN_USERNAME` (default `admin`), `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` for the AI lap coach, `FRONTEND_PORT` (default `8080`).
 
+The `.env` file is read by Docker Compose on the host and passed to the `api` container as environment variables. It never leaves the server and is not baked into images; treat host root access as access to the secrets.
+
+### Reverse proxy and HTTPS
+
+TLS is not terminated inside the compose stack. Put a reverse proxy with a certificate on the host in front of `127.0.0.1:8080`:
+
+- an example nginx server block (TLS via certbot, HTTP → HTTPS 301 redirect, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, WebSocket upgrade headers and upload/timeout limits matching the app) lives in [`deploy/nginx-host.example.conf`](deploy/nginx-host.example.conf);
+- keep the compose port bound to localhost — the app must not be exposed directly on port 8080;
+- the proxy must pass `X-Real-IP` / `X-Forwarded-For` (used by the login rate limiter) and `X-Forwarded-Proto`, and allow large uploads (`client_max_body_size 1000m`) and long-lived WebSocket connections (`proxy_read_timeout 86400s`).
+
+### Secret rotation
+
+Secrets live only in `.env` on the server. Rotation is manual; after changing values restart the stack with `docker compose up -d`:
+
+| Secret | How to rotate | Effect |
+| --- | --- | --- |
+| `JWT_SECRET_KEY` | Generate a new value (`secrets.token_urlsafe(48)`), update `.env`, restart `api` | All issued admin tokens become invalid; log in again |
+| `ADMIN_PASSWORD_HASH` | Generate a new hash with `get_password_hash('new-password')` (see above), update `.env`, restart `api` | Next login requires the new password; old tokens stay valid until they expire (max 24 h) or `JWT_SECRET_KEY` is rotated |
+| `API_KEY` | Generate a new value, update `.env` on the server **and** in the gaming PC `.env` (sync agent / live streamer), restart `api` | Old key stops working for uploads and telemetry publishing |
+| `POSTGRES_PASSWORD` | `docker compose exec postgres psql -U iracing -c "ALTER USER iracing WITH PASSWORD 'new';"`, update `.env`, `docker compose up -d` | Database connections are recreated with the new password |
+| `LLM_API_KEY` | Replace the key in `.env`, restart `api` | AI lap coach starts using the new key immediately |
+
 ### Connecting Gaming PC to Remote Server
-1. On your Gaming PC, configure `SERVER_URL` and `API_KEY` in `.env` (the same key as on the server):
+1. On your Gaming PC, configure `SERVER_URL` (use your HTTPS proxy URL) and `API_KEY` in `.env` (the same key as on the server):
    ```env
-   SERVER_URL=http://your-server-ip:8080
+   SERVER_URL=https://racing.example.com
    API_KEY=your_secret_api_key
    ```
    *(Tip: Generate a random key via `python -c "import secrets; print(secrets.token_hex(16))"`)*
