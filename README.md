@@ -194,21 +194,21 @@ The `.env` file is read by Docker Compose on the host and passed to the `api` co
 
 TLS is not terminated inside the compose stack. Put a reverse proxy with a certificate on the host in front of `127.0.0.1:8080`:
 
-- an example nginx server block (TLS via certbot, HTTP → HTTPS 301 redirect, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, WebSocket upgrade headers and upload/timeout limits matching the app) lives in [`deploy/nginx-host.example.conf`](deploy/nginx-host.example.conf);
+- an example nginx server block (TLS via certbot, HTTP → HTTPS 301 redirect, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, a commented-out HSTS header to enable once HTTPS is confirmed, WebSocket upgrade headers and upload/timeout limits matching the app) lives in [`deploy/nginx-host.example.conf`](deploy/nginx-host.example.conf);
 - keep the compose port bound to localhost — the app must not be exposed directly on port 8080;
 - the proxy must pass `X-Real-IP` / `X-Forwarded-For` (used by the login rate limiter) and `X-Forwarded-Proto`, and allow large uploads (`client_max_body_size 1000m`) and long-lived WebSocket connections (`proxy_read_timeout 86400s`).
 
 ### Secret rotation
 
-Secrets live only in `.env` on the server. Rotation is manual; after changing values restart the stack with `docker compose up -d`:
+Secrets live only in `.env` on the server. Rotation is manual; after changing `.env` recreate the affected containers with `docker compose up -d` (`docker compose restart` does not reload `.env`):
 
 | Secret | How to rotate | Effect |
 | --- | --- | --- |
-| `JWT_SECRET_KEY` | Generate a new value (`secrets.token_urlsafe(48)`), update `.env`, restart `api` | All issued admin tokens become invalid; log in again |
-| `ADMIN_PASSWORD_HASH` | Generate a new hash with `get_password_hash('new-password')` (see above), update `.env`, restart `api` | Next login requires the new password; old tokens stay valid until they expire (max 24 h) or `JWT_SECRET_KEY` is rotated |
-| `API_KEY` | Generate a new value, update `.env` on the server **and** in the gaming PC `.env` (sync agent / live streamer), restart `api` | Old key stops working for uploads and telemetry publishing |
-| `POSTGRES_PASSWORD` | `docker compose exec postgres psql -U iracing -c "ALTER USER iracing WITH PASSWORD 'new';"`, update `.env`, `docker compose up -d` | Database connections are recreated with the new password |
-| `LLM_API_KEY` | Replace the key in `.env`, restart `api` | AI lap coach starts using the new key immediately |
+| `JWT_SECRET_KEY` | Generate a new value (`secrets.token_urlsafe(48)`), update `.env`, `docker compose up -d` | All issued admin tokens become invalid; log in again |
+| `ADMIN_PASSWORD_HASH` | Generate a new hash with `get_password_hash('new-password')` (see above), update `.env`, `docker compose up -d` | Next login requires the new password; old tokens stay valid until they expire (max 24 h) or `JWT_SECRET_KEY` is rotated |
+| `API_KEY` | Generate a new value, update `.env` on the server **and** in the gaming PC `.env` (sync agent / live streamer), `docker compose up -d` | Old key stops working for uploads and telemetry publishing |
+| `POSTGRES_PASSWORD` | `docker compose exec postgres psql -U "${POSTGRES_USER:-iracing}" -c "ALTER USER \"${POSTGRES_USER:-iracing}\" WITH PASSWORD 'new-strong-url-safe-password';"`, update `.env`, `docker compose up -d` | Database connections are recreated with the new password (use a URL-safe password: it is embedded in `DATABASE_URL`) |
+| `LLM_API_KEY` | Replace the key in `.env`, `docker compose up -d` | AI lap coach starts using the new key immediately |
 
 ### Connecting Gaming PC to Remote Server
 1. On your Gaming PC, configure `SERVER_URL` (use your HTTPS proxy URL) and `API_KEY` in `.env` (the same key as on the server):
