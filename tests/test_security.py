@@ -1,3 +1,4 @@
+import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -146,6 +147,7 @@ def test_production_settings_accepts_valid_config():
     [
         ("change-in-production-1234567890", "default secret"),
         ("too-short", "short secret"),
+        (" " * 40, "whitespace secret"),
     ],
 )
 def test_production_settings_rejects_weak_jwt_secret(jwt_secret_key, label):
@@ -174,6 +176,13 @@ def test_production_settings_rejects_plaintext_admin_password():
     )
     with pytest.raises(ValidationError, match=re.escape(message)):
         _production_settings(admin_password="plain-text")
+
+
+@pytest.mark.parametrize("admin_password_hash", ["plain-password", "not-a-hash", "$1$legacy$hash"])
+def test_production_settings_rejects_non_bcrypt_password_hash(admin_password_hash):
+    message = "ADMIN_PASSWORD_HASH must be a bcrypt hash"
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        _production_settings(admin_password_hash=admin_password_hash)
 
 
 def test_development_settings_keep_working_with_defaults():
@@ -261,3 +270,44 @@ def test_publish_websocket_rejected_with_wrong_api_key(client, monkeypatch):
 
     assert exc_info.value.code == 4003
     assert exc_info.value.reason == "Forbidden"
+
+
+def test_plaintext_non_ascii_password_in_development(monkeypatch):
+    monkeypatch.setattr(settings, "env", "development")
+
+    assert verify_password("пароль-админа", "пароль-админа") is True
+    assert verify_password("другой-пароль", "пароль-админа") is False
+
+
+def test_verify_api_key_handles_non_ascii_header(monkeypatch):
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "api_key", "секретный-ключ")
+
+    assert verify_api_key("секретный-ключ") is None
+    with pytest.raises(HTTPException) as exc_info:
+        verify_api_key("неверный-ключ")
+    assert exc_info.value.status_code == 401
+
+
+def test_publish_websocket_non_ascii_key_rejected_without_crashing(monkeypatch):
+    from telemetry.api.routes import live
+
+    class FakeWebSocket:
+        headers = {"X-API-Key": "неверный-ключ"}
+
+        def __init__(self):
+            self.closed = None
+
+        async def close(self, code: int = 1000, reason: str = ""):
+            self.closed = (code, reason)
+
+        async def accept(self):
+            raise AssertionError("publisher must not be accepted with a wrong key")
+
+    monkeypatch.setattr(settings, "env", "production")
+    monkeypatch.setattr(settings, "api_key", "correct-key")
+    ws = FakeWebSocket()
+
+    asyncio.run(live.websocket_publish_telemetry(ws))
+
+    assert ws.closed == (4003, "Forbidden")

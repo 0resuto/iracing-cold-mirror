@@ -31,7 +31,7 @@ def verify_password(plain_password: str, hashed_or_plain: str) -> bool:
         "CRITICAL SECURITY WARNING: Falling back to plaintext password comparison! "
         "You MUST configure ADMIN_PASSWORD_HASH in your production .env file."
     )
-    return secrets.compare_digest(plain_password, hashed_or_plain)
+    return secrets.compare_digest(plain_password.encode("utf-8"), hashed_or_plain.encode("utf-8"))
 
 
 def get_password_hash(password: str) -> str:

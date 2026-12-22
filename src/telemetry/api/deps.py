@@ -22,7 +22,9 @@ def verify_api_key(header_key: str | None = Security(api_key_header)) -> None:
             detail="API key is not configured",
         )
 
-    if not header_key or not secrets.compare_digest(header_key, settings.api_key):
+    if not header_key or not secrets.compare_digest(
+        header_key.encode("utf-8"), settings.api_key.encode("utf-8")
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing API Key",

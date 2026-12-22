@@ -45,12 +45,15 @@ class Settings(BaseSettings):
 
         if (
             self.jwt_secret_key == "change-in-production-1234567890"
-            or len(self.jwt_secret_key) < 32
+            or len(self.jwt_secret_key.strip()) < 32
         ):
             raise ValueError("JWT_SECRET_KEY must be a random secret of at least 32 characters")
 
         if not self.admin_password_hash or not self.admin_password_hash.strip():
             raise ValueError("ADMIN_PASSWORD_HASH is required when ENV=production")
+
+        if not self.admin_password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            raise ValueError("ADMIN_PASSWORD_HASH must be a bcrypt hash")
 
         if self.admin_password:
             raise ValueError(

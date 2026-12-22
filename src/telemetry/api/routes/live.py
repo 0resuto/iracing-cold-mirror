@@ -61,7 +61,9 @@ async def websocket_publish_telemetry(websocket: WebSocket):
         return
 
     token = websocket.headers.get("X-API-Key")
-    if not token or not secrets.compare_digest(token, settings.api_key):
+    if not token or not secrets.compare_digest(
+        token.encode("utf-8"), settings.api_key.encode("utf-8")
+    ):
         await websocket.close(code=4003, reason="Forbidden")
         return
 
