@@ -48,6 +48,11 @@ tags_metadata = [
 async def lifespan(app):
     if not settings.api_key or not settings.api_key.strip():
         logger.warning("API_KEY is not set! Upload endpoint is unprotected.")
+    # Imports run in-process (BackgroundTasks), so any 'processing' status left
+    # in Redis belongs to a previous process that died mid-import.
+    from telemetry.api.routes.history import recover_interrupted_imports
+
+    recover_interrupted_imports()
     yield
     # Graceful shutdown: close Redis connection pools
     from telemetry.redis import redis_client, redis_sync

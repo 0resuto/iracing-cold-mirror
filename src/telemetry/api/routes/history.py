@@ -3,6 +3,7 @@ import logging
 import math
 import os
 import tempfile
+import time
 import uuid
 
 from fastapi import (
@@ -34,42 +35,84 @@ from telemetry.db import SessionLocal
 from telemetry.db.models import Lap, Player, Sector, Session, Telemetry
 from telemetry.redis import redis_sync
 from telemetry.services.delta import calculate_delta
-from telemetry.services.importer import import_ibt_to_db
+from telemetry.services.importer import get_file_hash, import_ibt_to_db
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+IMPORT_STATUS_TTL = 600
+
 
 def process_file_in_background(tmp_path: str, task_id: str):
     redis_key = f"import:{task_id}"
+    started = time.monotonic()
 
     def update_progress(current, total):
         if total > 0:
             redis_sync.setex(
                 redis_key,
-                600,
+                IMPORT_STATUS_TTL,
                 json.dumps({"status": "processing", "progress": (current / total) * 100}),
             )
 
     try:
         success = import_ibt_to_db(tmp_path, SessionLocal, progress_callback=update_progress)
+        elapsed = time.monotonic() - started
         if success:
-            redis_sync.setex(redis_key, 600, json.dumps({"status": "done"}))
+            logger.info("Telemetry import %s finished in %.1fs", task_id, elapsed)
+            redis_sync.setex(redis_key, IMPORT_STATUS_TTL, json.dumps({"status": "done"}))
         else:
+            logger.info("Telemetry import %s skipped (duplicate) in %.1fs", task_id, elapsed)
             redis_sync.setex(
                 redis_key,
-                600,
+                IMPORT_STATUS_TTL,
                 json.dumps({"status": "skipped", "message": "File already imported"}),
             )
     except Exception:
-        logger.error("Background import failed for task %s", task_id, exc_info=True)
+        logger.error(
+            "Background import %s failed after %.1fs",
+            task_id,
+            time.monotonic() - started,
+            exc_info=True,
+        )
         redis_sync.setex(
-            redis_key, 600, json.dumps({"status": "error", "message": "Import failed"})
+            redis_key,
+            IMPORT_STATUS_TTL,
+            json.dumps({"status": "error", "message": "Import failed"}),
         )
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+
+def recover_interrupted_imports() -> int:
+    """Mark imports left in 'processing' by a previous API process as interrupted."""
+    try:
+        keys = list(redis_sync.scan_iter(match="import:*"))
+    except Exception as exc:
+        logger.warning("Could not scan for interrupted imports: %s", exc)
+        return 0
+
+    recovered = 0
+    for key in keys:
+        try:
+            raw = redis_sync.get(key)
+            if not raw or json.loads(raw).get("status") != "processing":
+                continue
+            ttl = redis_sync.ttl(key)
+            ttl = ttl if isinstance(ttl, int) and ttl > 0 else IMPORT_STATUS_TTL
+            redis_sync.setex(
+                key,
+                ttl,
+                json.dumps({"status": "error", "message": "Import interrupted by server restart"}),
+            )
+            recovered += 1
+        except Exception as exc:
+            logger.warning("Could not recover interrupted import %s: %s", key, exc)
+    if recovered:
+        logger.info("Marked %d interrupted import(s) as failed", recovered)
+    return recovered
 
 
 @router.get(
@@ -222,6 +265,7 @@ def upload_file(
     request: Request,
     file: UploadFile = File(...),
     background_tasks: BackgroundTasks = BackgroundTasks(),
+    db: DBSession = Depends(get_db),
 ):
     if not file.filename or not file.filename.endswith(".ibt"):
         raise HTTPException(status_code=400, detail="Only .ibt files are allowed")
@@ -249,7 +293,22 @@ def upload_file(
                 tmp.write(chunk)
             tmp_path = tmp.name
         task_id = str(uuid.uuid4())
-        redis_sync.setex(f"import:{task_id}", 600, json.dumps({"status": "processing"}))
+        file_hash = get_file_hash(tmp_path)
+        existing_session = db.query(Session).filter_by(file_hash=file_hash).first()
+        if existing_session:
+            logger.info("Telemetry upload %s skipped: file already imported", task_id)
+            redis_sync.setex(
+                f"import:{task_id}",
+                IMPORT_STATUS_TTL,
+                json.dumps({"status": "skipped", "message": "File already imported"}),
+            )
+            os.remove(tmp_path)
+            return {"status": "accepted", "task_id": task_id}
+
+        logger.info("Telemetry upload %s accepted, scheduling background import", task_id)
+        redis_sync.setex(
+            f"import:{task_id}", IMPORT_STATUS_TTL, json.dumps({"status": "processing"})
+        )
         background_tasks.add_task(process_file_in_background, tmp_path, task_id)
         return {"status": "accepted", "task_id": task_id}
     except HTTPException:

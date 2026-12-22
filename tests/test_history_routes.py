@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 
@@ -27,6 +28,15 @@ class FakeRedisSync:
     def delete(self, key: str) -> None:
         self.delete_calls.append(key)
         self.store.pop(key, None)
+
+    def scan_iter(self, match: str = "*"):
+        prefix = match.rstrip("*")
+        for key in list(self.store):
+            if key.startswith(prefix):
+                yield key
+
+    def ttl(self, key: str) -> int:
+        return 600 if key in self.store else -2
 
 
 def _allow_dev_upload(monkeypatch):
@@ -232,6 +242,85 @@ def test_upload_accepts_file_and_schedules_background_import(client, monkeypatch
     tmp_path, scheduled_task_id = scheduled[0]
     assert scheduled_task_id == task_id
     assert tmp_path.endswith(".ibt")
+
+
+def test_upload_skips_import_early_when_file_is_already_imported(client, db_session, monkeypatch):
+    _allow_dev_upload(monkeypatch)
+    fake_redis = FakeRedisSync()
+    monkeypatch.setattr(history, "redis_sync", fake_redis)
+    scheduled = []
+    monkeypatch.setattr(history, "process_file_in_background", lambda *args: scheduled.append(args))
+
+    content = b"already-imported-ibt-content"
+    player = Player(name="Existing Player")
+    db_session.add(player)
+    db_session.flush()
+    db_session.add(
+        Session(
+            player_id=player.id,
+            track_name="Spa",
+            file_hash=hashlib.sha256(content).hexdigest(),
+        )
+    )
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/sessions/upload",
+        files={"file": ("session.ibt", content, "application/octet-stream")},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "accepted"
+    assert json.loads(fake_redis.store[f"import:{data['task_id']}"]) == {
+        "status": "skipped",
+        "message": "File already imported",
+    }
+    assert scheduled == []
+
+
+def test_recover_interrupted_imports_marks_only_processing_tasks(monkeypatch):
+    fake_redis = FakeRedisSync(
+        {
+            "import:stuck": json.dumps({"status": "processing", "progress": 40.0}),
+            "import:done": json.dumps({"status": "done"}),
+            "other:key": json.dumps({"status": "processing"}),
+        }
+    )
+    monkeypatch.setattr(history, "redis_sync", fake_redis)
+
+    recovered = history.recover_interrupted_imports()
+
+    assert recovered == 1
+    stuck = json.loads(fake_redis.store["import:stuck"])
+    assert stuck["status"] == "error"
+    assert "interrupted" in stuck["message"]
+    assert json.loads(fake_redis.store["import:done"]) == {"status": "done"}
+    assert json.loads(fake_redis.store["other:key"])["status"] == "processing"
+
+
+def test_recover_interrupted_imports_survives_redis_errors(monkeypatch):
+    class BrokenRedis(FakeRedisSync):
+        def scan_iter(self, match: str = "*"):
+            raise ConnectionError("redis down")
+
+    monkeypatch.setattr(history, "redis_sync", BrokenRedis())
+
+    assert history.recover_interrupted_imports() == 0
+
+
+def test_app_startup_recovers_interrupted_imports(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from telemetry.api.app import app
+
+    fake_redis = FakeRedisSync({"import:stuck": json.dumps({"status": "processing"})})
+    monkeypatch.setattr(history, "redis_sync", fake_redis)
+
+    with TestClient(app) as test_client:
+        assert test_client.get("/api/v1/status").status_code == 200
+
+    assert json.loads(fake_redis.store["import:stuck"])["status"] == "error"
 
 
 def test_upload_returns_500_if_redis_fails_mid_stream(client, monkeypatch):
