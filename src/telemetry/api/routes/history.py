@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import tempfile
 import uuid
@@ -77,12 +78,16 @@ def process_file_in_background(tmp_path: str, task_id: str):
     tags=["Laps"],
     summary="Get lap telemetry",
 )
-def get_lap_telemetry(lap_id: int, db: DBSession = Depends(get_db), max_points: int = 2000):
+def get_lap_telemetry(
+    lap_id: int,
+    db: DBSession = Depends(get_db),
+    max_points: int = Query(2000, ge=1, le=10000),
+):
     total = db.query(func.count(Telemetry.id)).filter(Telemetry.lap_id == lap_id).scalar()
     if total == 0:
         raise HTTPException(status_code=404, detail="Lap not found")
 
-    step = max(1, total // max_points)
+    step = max(1, math.ceil(total / max_points))
     stmt = text("""
         SELECT * FROM (
             SELECT *, ROW_NUMBER() OVER (ORDER BY session_time ASC) as rn

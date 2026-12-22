@@ -134,6 +134,7 @@ def test_duplicate_file_hash_skips_import(mock_reader_class, mock_get_file_hash,
     assert db_session.query(Lap).count() == 0
     assert db_session.query(Telemetry).count() == 0
     reader.read.assert_not_called()
+    reader.close.assert_called_once()
 
 
 @patch("telemetry.services.importer.get_file_hash")

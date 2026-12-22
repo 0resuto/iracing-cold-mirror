@@ -340,6 +340,25 @@ def test_lap_telemetry_downsamples_with_max_points(client, db_session):
     assert [point["session_time"] for point in data] == [0.0, 2.0, 4.0, 6.0, 8.0]
 
 
+def test_lap_telemetry_never_returns_more_than_max_points(client, db_session):
+    lap = _seed_lap(db_session)
+    _add_telemetry(db_session, lap.id, [(float(t), t / 10) for t in range(7)])
+    db_session.commit()
+
+    response = client.get(f"/api/v1/laps/{lap.id}/telemetry?max_points=3")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    assert [point["session_time"] for point in data] == [0.0, 3.0, 6.0]
+
+
+def test_lap_telemetry_rejects_non_positive_max_points(client):
+    response = client.get("/api/v1/laps/1/telemetry?max_points=0")
+
+    assert response.status_code == 422
+
+
 def test_ideal_lap_returns_404_when_no_sectors(client):
     response = client.get("/api/v1/players/1/ideal_lap?track_name=Spa")
 

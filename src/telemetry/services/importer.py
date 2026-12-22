@@ -268,6 +268,7 @@ def import_ibt_to_db(
     if existing_session:
         logger.info("Skipping %s - already imported (Hash: %s)", file_path, file_hash)
         db.close()
+        reader.close()
         return False
 
     pbar = None
