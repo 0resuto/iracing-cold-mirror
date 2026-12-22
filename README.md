@@ -217,12 +217,14 @@ The backend uses a single-admin model:
 | --- | --- |
 | Public (read-only) | History, sessions, laps, tracks, system status `GET` endpoints and the live telemetry stream `WS /api/v1/ws/telemetry/live` |
 | Public, rate-limited | `POST /api/v1/auth/login` |
-| Admin JWT (`Authorization: Bearer <token>`) | `POST /api/v1/ai/analyze-lap`, `DELETE /api/v1/sessions/{id}` |
+| Admin JWT (`Authorization: Bearer <token>`) | `GET /api/v1/auth/me`, `POST /api/v1/ai/analyze-lap`, `DELETE /api/v1/sessions/{id}` |
 | API key (`X-API-Key`) | `POST /api/v1/sessions/upload`, telemetry publishing `WS /api/v1/ws/telemetry/publish` |
+
+- In development (`ENV` unset or `development`) uploads are allowed without `API_KEY`; the publisher WebSocket always requires a configured key, and production refuses to start without `API_KEY`.
 
 - The single admin account is configured via `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` (bcrypt). Plaintext `ADMIN_PASSWORD` is development-only and is rejected when `ENV=production`. `JWT_SECRET_KEY` signs HS256 tokens.
 - `POST /api/v1/auth/login` issues a JWT with a 24-hour TTL; `GET /api/v1/auth/me` validates it. The frontend stores the token in `localStorage` (zustand persist key `iracing_telemetry_auth`) and calls `/auth/me` on load. Logout clears local state only, since JWTs are stateless and remain valid until expiry.
-- Brute-force protection: at most 5 failed login attempts per client IP + username within 5 minutes (tracked in Redis). Further attempts return `429` with a `Retry-After` header, regardless of whether the password is correct. A successful login resets the counter. If Redis is unavailable, rate limiting is skipped and a warning is logged (fail-open). The client IP is taken from `X-Real-IP`, falling back to the first `X-Forwarded-For` entry, then the socket peer address.
+- Brute-force protection: at most 5 failed login attempts per client IP + username within 5 minutes (tracked in Redis). Further attempts return `429` with a `Retry-After` header, regardless of whether the password is correct. A successful login resets the counter. If Redis is unavailable, rate limiting is skipped and a warning is logged (fail-open). The client IP is taken from `X-Real-IP`, falling back to the first `X-Forwarded-For` entry, then the socket peer address. These headers are trusted: the bundled frontend nginx overwrites `X-Real-IP` and the API port is not published, so never expose the API directly; any additional upstream proxy must set these headers itself.
 - Read endpoints are intentionally public for a personal dashboard. TLS is not terminated by the application and should be terminated at the reverse proxy.
 
 ## License
