@@ -299,6 +299,33 @@ def test_rate_limit_blocks_when_ttl_is_missing(client, admin_credentials, fake_r
     assert response.headers["retry-after"] == str(LOGIN_WINDOW_SECONDS)
 
 
+def test_rate_limit_restores_ttl_when_counter_has_no_expiry(client, admin_credentials, fake_redis):
+    key = f"{LOGIN_FAIL_KEY_PREFIX}:testclient:admin"
+    fake_redis.store[key] = str(MAX_LOGIN_ATTEMPTS)
+
+    response = _login(client, "admin", ADMIN_PASSWORD)
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == str(LOGIN_WINDOW_SECONDS)
+    assert fake_redis.ttls.get(key) == LOGIN_WINDOW_SECONDS
+
+
+def test_expire_failure_after_first_failure_does_not_crash_login(
+    client, admin_credentials, fake_redis, caplog
+):
+    def broken_expire(key, ttl):
+        raise ConnectionError("Redis unavailable")
+
+    fake_redis.expire = broken_expire
+
+    response = _login(client, "admin", "wrong-password")
+
+    assert response.status_code == 401
+    key = f"{LOGIN_FAIL_KEY_PREFIX}:testclient:admin"
+    assert fake_redis.get(key) == "1"
+    assert "expire failed" in caplog.text
+
+
 def test_rate_limit_uses_fallback_when_ttl_lookup_fails(client, admin_credentials, monkeypatch):
     class TtlFailingRedis(FakeRedis):
         def ttl(self, key: str) -> int:

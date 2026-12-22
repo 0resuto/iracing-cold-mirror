@@ -71,18 +71,27 @@ def _get_retry_after(key: str) -> int:
             return int(ttl)
     except Exception as exc:
         logger.warning("Login rate limit unavailable (ttl failed): %s", exc)
+        return LOGIN_WINDOW_SECONDS
+    # A counter without a TTL (e.g. a failed EXPIRE) must not lock the account forever.
+    try:
+        redis_sync.expire(key, LOGIN_WINDOW_SECONDS)
+    except Exception as exc:
+        logger.warning("Login rate limit unavailable (expire failed): %s", exc)
     return LOGIN_WINDOW_SECONDS
 
 
 def _record_failed_attempt(key: str) -> int | None:
     try:
         attempts = int(redis_sync.incr(key))
-        if attempts == 1:
-            redis_sync.expire(key, LOGIN_WINDOW_SECONDS)
-        return attempts
     except Exception as exc:
         logger.warning("Login rate limit unavailable (incr failed): %s", exc)
         return None
+    if attempts == 1:
+        try:
+            redis_sync.expire(key, LOGIN_WINDOW_SECONDS)
+        except Exception as exc:
+            logger.warning("Login rate limit unavailable (expire failed): %s", exc)
+    return attempts
 
 
 def _reset_failed_attempts(key: str) -> None:
