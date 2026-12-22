@@ -150,6 +150,19 @@ Then open `.env` and fill in the secrets you need for local development:
   python scripts/simulator_gui.py
   ```
 
+### Backend development with uv
+
+Python dependencies are locked in `uv.lock`; CI and the Docker image install exactly these versions (`uv sync --frozen`). For local backend work:
+
+```bash
+uv sync --extra dev
+uv run pytest
+uv run ruff check .
+uv run mypy src
+```
+
+After changing dependencies run `uv lock` and commit the updated `uv.lock`; `uv lock --check` runs in CI.
+
 ---
 
 ## Production Deployment
